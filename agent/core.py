@@ -35,6 +35,7 @@ class Reporter(Protocol):
     def thought(self, text: str) -> None: ...
     def tool_call(self, name: str, args: dict) -> None: ...
     def tool_result(self, rec: ToolCallRecord) -> None: ...
+    def completion_check(self, note: str) -> None: ...
     def final(self, state: AgentState) -> None: ...
 
 
@@ -131,6 +132,9 @@ class TextAuditorAgent:
         ]
         tool_names = {t.name for t in self.tools}
         failed_calls: set[str] = set()
+        verify_nudges = 0
+        # Ollama / OpenAI uyumlu API'lerde "düşünen" modellerin düşünme modunu kapatır
+        extra = {"reasoning_effort": "none"} if self.cfg.disable_thinking else {}
 
         while state.step < self.cfg.max_steps:
             state.step += 1
@@ -138,7 +142,7 @@ class TextAuditorAgent:
             try:
                 resp = await self.llm.chat.completions.create(
                     model=self.cfg.model, messages=messages, tools=self.openai_tools,
-                    temperature=self.cfg.temperature)
+                    temperature=self.cfg.temperature, extra_body=extra)
             except APIConnectionError:
                 return self._fail(state, f"LLM sunucusuna bağlanılamadı ({self.cfg.base_url}). "
                                          "Ollama çalışıyor mu? → `ollama serve`")
@@ -150,8 +154,16 @@ class TextAuditorAgent:
             if content and msg.tool_calls:
                 self.reporter.thought(content)
 
-            # Görev tamamlandı mı? → LLM araç istemiyorsa nihai yanıtı vermiştir.
+            # Görev tamamlandı mı? → LLM araç istemiyorsa nihai yanıtı vermek istiyordur.
             if not msg.tool_calls:
+                note = self._completion_problem(state, content, tool_names)
+                if note and verify_nudges < 2:
+                    # Doğrulanmamış iddiayla bitirmeye izin verme: döngüye geri gönder
+                    verify_nudges += 1
+                    self.reporter.completion_check(note)
+                    messages += [{"role": "assistant", "content": content},
+                                 {"role": "user", "content": note}]
+                    continue
                 state.status, state.final_answer = "completed", content
                 self.reporter.final(state)
                 return state
@@ -194,12 +206,29 @@ class TextAuditorAgent:
                          "and what is missing, in the user's language."})
         try:
             resp = await self.llm.chat.completions.create(
-                model=self.cfg.model, messages=messages, temperature=self.cfg.temperature)
+                model=self.cfg.model, messages=messages, temperature=self.cfg.temperature,
+                extra_body=extra)
             state.final_answer = _THINK_RE.sub("", resp.choices[0].message.content or "").strip()
         except APIError as exc:
             state.final_answer = f"Adım sınırına ulaşıldı; özet alınamadı ({exc})."
         self.reporter.final(state)
         return state
+
+    @staticmethod
+    def _completion_problem(state: AgentState, answer: str, tool_names: set[str]) -> str | None:
+        """'Task Completed?' kontrolü: nihai yanıt gerçekte yapılanlarla tutarlı mı?"""
+        unverified = state.unverified_revision()
+        if unverified is not None:
+            return (f"[completion check] Version {unverified} was submitted but never measured. "
+                    "Measure it with the relevant tool before giving the final answer; do not "
+                    "report scores you have not measured.")
+        called = set(state.invoked_tools)
+        claimed = sorted(t for t in tool_names if t in answer and t not in called)
+        if claimed:
+            return (f"[completion check] Your answer mentions {claimed}, but these tools were "
+                    "NEVER called in this task. Either call them now if they are needed, or "
+                    "remove the claim. Report only results that tools actually returned.")
+        return None
 
     def _fail(self, state: AgentState, message: str) -> AgentState:
         state.status, state.final_answer = "llm_error", message

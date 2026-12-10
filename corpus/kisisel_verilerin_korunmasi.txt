@@ -1,0 +1,5 @@
+Kişisel veri, kimliği belirli veya belirlenebilir gerçek kişiye ilişkin her türlü bilgi olarak tanımlanmaktadır.
+
+Veri sorumluları, kişisel verileri hukuka ve dürüstlük kurallarına uygun, belirli ve meşru amaçlar için işlemekle yükümlüdür. İşlenen veriler, amaçla bağlantılı, sınırlı ve ölçülü olmalıdır.
+
+Sağlık, biyometrik ve genetik veriler özel nitelikli kişisel veri kabul edilir ve bu verilerin işlenmesi daha sıkı şartlara bağlıdır. Anonim hale getirilen veriler ise artık kişisel veri sayılmaz.

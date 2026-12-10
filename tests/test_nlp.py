@@ -109,3 +109,26 @@ def test_revision_limit():
         store.add_version(doc.doc_id, "c", "revision")
     with pytest.raises(KeyError):
         store.get("doc_999")
+
+
+# ------------------------------------------------------------ "Task Completed?" kontrolü
+def test_unverified_revision_detection():
+    from agent.state import AgentState, ToolCallRecord
+
+    st = AgentState("x")
+    st.record(ToolCallRecord(1, "submit_revision", {}, True, {"version": 2}, 0))
+    assert st.unverified_revision() == 2
+    st.record(ToolCallRecord(2, "analyze_readability_and_lexical", {}, True,
+                             {"version": 2, "readability_score": 40.0}, 0))
+    assert st.unverified_revision() is None
+
+
+def test_hallucinated_tool_claim_detected():
+    from agent.core import TextAuditorAgent
+    from agent.state import AgentState, ToolCallRecord
+
+    st = AgentState("x")
+    st.record(ToolCallRecord(1, "detect_pii_entities", {}, True, {"version": 1, "entity_count": 3}, 0))
+    names = {"detect_pii_entities", "mask_entities"}
+    assert TextAuditorAgent._completion_problem(st, "mask_entities ile gizlendi", names)
+    assert TextAuditorAgent._completion_problem(st, "detect_pii_entities 3 varlık buldu", names) is None

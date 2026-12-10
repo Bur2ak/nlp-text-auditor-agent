@@ -68,6 +68,9 @@ class RichReporter:
         console.print(Panel(body, title=f"✅ {rec.name} · {rec.duration_s}s",
                             border_style="green", expand=False))
 
+    def completion_check(self, note: str) -> None:
+        console.print(f"[bold yellow]⚠ Görev tamamlandı mı? → Hayır.[/] [yellow]{note}[/]")
+
     def final(self, state: AgentState) -> None:
         traces = [("Okunabilirlik", state.readability_trace),
                   ("PII sayısı", state.pii_trace),

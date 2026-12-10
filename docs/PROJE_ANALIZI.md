@@ -10,7 +10,7 @@
 | Dynamic Tool Selection | Sistem istemi sabit bir sıra değil, karar kuralları verir. Seçimi LLM yapar. |
 | State Management | Sunucu tarafı: `doc_id` + sürümler + skorlar. Ajan tarafı: `AgentState` (çağrı geçmişi, skorların değişimi). |
 | Agent Loop | `submit_revision` → tekrar ölçüm → hedef tuttu mu? → yeni tur |
-| Termination | LLM araç çağırmayı bırakınca biter. Ayrıca adım sınırı (14) ve revizyon sınırı (3) var. |
+| Termination | LLM araç çağırmayı bırakınca biter. Ama ajan bitirmeden önce **tamamlanma kontrolü** yapılır: son revizyon ölçülmediyse ajan geri gönderilir. Ayrıca adım sınırı (14) ve revizyon sınırı (3) var. |
 | Error Handling | `ToolError` → `isError`, bilinmeyen araç, bozuk JSON, aynı hatalı çağrının tekrarı, LLM bağlantı hatası, boş metin, boş korpus, aynı metnin tekrar gönderilmesi |
 | 5 test durumu | `scripts/run_scenarios.py`: 8 senaryo, otomatik başarı ölçütüyle |
 | "Sabit sıralı sistem yetersiz" | PII yoksa `mask` atlanır, seçici maskeleme yapılır, skor durumuna göre döngü sürer |
@@ -48,8 +48,8 @@
 ## 5. Yapılacaklar
 
 - [ ] Herkes repoyu klonlayıp `uv run pytest` ve ana demoyu kendi bilgisayarında çalıştırsın
-- [ ] Korpusu genişletmek: konuyla ilgili 10-20 kısa metin
-- [ ] Daha büyük bir modelle (qwen3:8b / Gemini) senaryoları çalıştırıp 4B ile karşılaştırmak
+- [x] Korpusu genişletmek: 14 metin (8 TR, 6 EN)
+- [x] Daha büyük bir modelle (qwen3:8b) senaryoları çalıştırıp 4B ile karşılaştırmak → `MODEL_KARSILASTIRMA.md`
 - [ ] Her senaryoyu 3 kez çalıştırıp başarı oranını rapora yazmak (LLM deterministik değil)
 - [ ] Demo için 1-2 metin seçip provasını yapmak (5 dakika sınırı var!)
 - [ ] Rapor: mimari diyagram (README'deki mermaid), araç tablosu, test tablosu, katkılar

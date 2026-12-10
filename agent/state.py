@@ -10,6 +10,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 
+MEASUREMENT_TOOLS = {"analyze_readability_and_lexical", "check_corpus_similarity"}
+
+
 @dataclass
 class ToolCallRecord:
     step: int
@@ -45,6 +48,22 @@ class AgentState:
             self.pii_trace.append((v, r["entity_count"]))
         elif rec.name == "check_corpus_similarity":
             self.similarity_trace.append((v, r["max_sentence_similarity"]))
+
+    def unverified_revision(self) -> int | None:
+        """Ölçülmemiş son revizyonun sürüm numarası (yoksa None).
+
+        "Task Completed?" kontrolü: ajan, yeniden yazdığı metni ölçmeden
+        "hedefe ulaştım" diyemesin.
+        """
+        last_rev = None
+        for c in self.tool_calls:
+            if not c.ok or not isinstance(c.result, dict):
+                continue
+            if c.name == "submit_revision":
+                last_rev = c.result.get("version")
+            elif c.name in MEASUREMENT_TOOLS and c.result.get("version") == last_rev:
+                last_rev = None
+        return last_rev
 
     @property
     def invoked_tools(self) -> list[str]:

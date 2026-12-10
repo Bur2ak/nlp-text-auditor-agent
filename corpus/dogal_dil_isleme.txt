@@ -1,0 +1,5 @@
+Doğal dil işleme, bilgisayarların insan dilini anlamasını, yorumlamasını ve üretmesini amaçlayan bir yapay zekâ alt alanıdır.
+
+Türkçe gibi eklemeli dillerde tek bir kök sözcükten çok sayıda farklı sözcük biçimi türetilebildiği için biçimbilimsel çözümleme önemli bir ön işleme adımıdır.
+
+Varlık ismi tanıma, metindeki kişi, kurum ve yer adlarını otomatik olarak bulan bir bilgi çıkarımı görevidir. Bu görev, kişisel verilerin anonimleştirilmesinde de sıklıkla kullanılmaktadır.

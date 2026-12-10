@@ -1,0 +1,5 @@
+Readability formulas estimate how difficult a text is to read by combining simple surface features such as sentence length and word length.
+
+The Flesch Reading Ease score assigns higher values to texts with shorter sentences and words with fewer syllables. Although widely used, such formulas do not measure coherence, background knowledge or the meaning of the text.
+
+Plain language guidelines recommend using common words, active voice and sentences of roughly fifteen to twenty words for public documents.

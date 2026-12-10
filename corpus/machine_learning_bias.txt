@@ -1,0 +1,5 @@
+Machine learning models can reproduce and even amplify biases that exist in their training data.
+
+A hiring algorithm trained on historical decisions may learn to favor candidates who resemble previously hired employees, disadvantaging qualified applicants from underrepresented groups.
+
+Fairness audits, diverse training datasets and transparent documentation of model limitations are commonly recommended practices for reducing algorithmic bias.

@@ -1,0 +1,5 @@
+Uzaktan eğitim, öğretmen ile öğrencinin fiziksel olarak aynı ortamda bulunmadığı, öğrenme etkinliklerinin dijital platformlar aracılığıyla yürütüldüğü bir öğretim modelidir.
+
+Salgın döneminde zorunlu olarak yaygınlaşan bu model, internet erişimi olmayan öğrenciler açısından fırsat eşitsizliğini derinleştirmiştir. Evinde sessiz bir çalışma alanı bulunmayan öğrencilerin derslere katılımı belirgin biçimde düşmüştür.
+
+Araştırmalar, eş zamanlı canlı derslerin kısa tutulması ve etkileşimli etkinliklerle desteklenmesi durumunda öğrenci motivasyonunun daha yüksek kaldığını göstermektedir.

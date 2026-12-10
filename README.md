@@ -30,12 +30,14 @@ flowchart TD
     S --> O[Gözlem: araç sonucu]
     O --> D{Görev tamam mı?<br/>hedef skor · PII=0 · benzerlik < eşik}
     D -->|Hayır: yeniden yaz / maskele / tekrar ölç| A
-    D -->|Evet ya da revizyon hakkı bitti| F[Nihai yanıt]
+    D -->|Evet ya da revizyon hakkı bitti| C{Tamamlanma kontrolü<br/>son revizyon ölçüldü mü?}
+    C -->|Hayır: ölçmeye geri gönder| A
+    C -->|Evet| F[Nihai yanıt]
 ```
 
 | Katman | Dosya | Görevi |
 |---|---|---|
-| Ajan döngüsü | [agent/core.py](agent/core.py) | Araç keşfi (`list_tools`), LLM ⇄ MCP döngüsü, hata yönetimi, adım sınırı |
+| Ajan döngüsü | [agent/core.py](agent/core.py) | Araç keşfi (`list_tools`), LLM ⇄ MCP döngüsü, tamamlanma kontrolü, hata yönetimi, adım sınırı |
 | Sistem istemi | [agent/prompts.py](agent/prompts.py) | Karar kuralları (sabit bir sıra vermez) |
 | Görev durumu | [agent/state.py](agent/state.py) | Çağrı geçmişi, skorların sürümlere göre değişimi |
 | Terminal arayüzü | [agent/ui.py](agent/ui.py) | Demoda araç çağrılarını ve sonuçlarını görünür kılar |
@@ -80,8 +82,9 @@ uv run python -m agent.main "Type-Token Ratio nedir?"
 # Etkileşimli mod (:dosya <yol> ile doküman yüklenir)
 uv run python -m agent.main
 
-# Bütün test senaryolarını çalıştırıp docs/test_sonuclari.md tablosunu üretir
-uv run python -m scripts.run_scenarios
+# Bütün test senaryoları → docs/test_sonuclari_<model>.md
+uv run python -m scripts.run_scenarios            # --runs 3 ile her biri 3 kez
+LLM_MODEL=qwen3:8b LLM_DISABLE_THINKING=1 uv run python -m scripts.run_scenarios
 
 # Birim ve MCP entegrasyon testleri (LLM gerektirmez)
 uv run pytest
@@ -103,7 +106,7 @@ uv run mcp dev server/mcp_server.py
 | 7 | Hatalı çağrı | "doc_42'deki verileri bul" | Araç `isError` döner, ajan durumu açıklar |
 | 8 | Geçersiz girdi | Boş dosya | Yükleme reddedilir |
 
-Son çalıştırmanın sonuçları [docs/test_sonuclari.md](docs/test_sonuclari.md) dosyasında.
+Model başına sonuçlar `docs/test_sonuclari_<model>.md` dosyalarında. Karşılaştırma: [docs/MODEL_KARSILASTIRMA.md](docs/MODEL_KARSILASTIRMA.md).
 
 ## Gizlilik notu (rapordaki "sınırlamalar" bölümü için)
 

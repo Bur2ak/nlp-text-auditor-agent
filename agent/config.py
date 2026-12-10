@@ -20,6 +20,8 @@ class Settings:
     model: str = os.getenv("LLM_MODEL", "qwen3:4b-instruct-2507-q4_K_M")
     temperature: float = float(os.getenv("LLM_TEMPERATURE", "0.2"))
     max_steps: int = int(os.getenv("AGENT_MAX_STEPS", "14"))
+    # qwen3 gibi "düşünen" modellerde düşünme modunu kapatır (/no_think): çok daha hızlı
+    disable_thinking: bool = os.getenv("LLM_DISABLE_THINKING", "0").lower() in ("1", "true", "yes")
     llm_timeout: float = float(os.getenv("LLM_TIMEOUT", "180"))
 
     @property

@@ -1,0 +1,5 @@
+Open science aims to make research data, methods and publications freely accessible to everyone.
+
+Sharing datasets allows other researchers to reproduce results and build on previous work, but it also requires careful handling of participants' personal information.
+
+Many funding agencies now require researchers to publish a data management plan describing how data will be stored, anonymized and shared after the project ends.

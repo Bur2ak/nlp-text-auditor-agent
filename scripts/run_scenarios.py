@@ -2,8 +2,10 @@
 
     uv run python -m scripts.run_scenarios            # hepsi
     uv run python -m scripts.run_scenarios 3 5        # yalnızca 3. ve 5. senaryo
+    uv run python -m scripts.run_scenarios --runs 3   # her senaryo 3 kez
+    LLM_MODEL=qwen3:8b uv run python -m scripts.run_scenarios   # başka model
 
-Çıktı: docs/test_sonuclari.md (Test | İstek | Çağrılan araçlar | Sonuç)
+Çıktı: docs/test_sonuclari_<model>.md (özet başarı oranı + ayrıntı tablosu)
 
 Başarı ölçütü otomatik: beklenen araçlar çağrıldı mı, çağrılmaması gerekenler
 çağrılmadı mı, ajan beklenen durumda mı bitirdi. LLM deterministik olmadığı için
@@ -12,8 +14,9 @@ her senaryo birkaç kez çalıştırılıp sonuçlar raporda tartışılmalı.
 
 from __future__ import annotations
 
+import argparse
 import asyncio
-import sys
+import re
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -78,35 +81,48 @@ def evaluate(sc: Scenario, state) -> tuple[bool, str]:
     return (not problems), "; ".join(problems)
 
 
-async def main(selected: list[int]) -> None:
+async def main(selected: list[int], runs: int) -> None:
     rows = []
     async with TextAuditorAgent(RichReporter()) as agent:
-        for i, sc in enumerate(SCENARIOS, 1):
-            if selected and i not in selected:
-                continue
-            console.rule(f"[bold yellow]Senaryo {i}: {sc.case}")
-            console.print(f"[bold]İstek:[/] {sc.request}  [grey50]{sc.file or ''}[/]")
-            t0 = time.perf_counter()
-            path = str(ROOT / sc.file) if sc.file else None
-            state = await agent.run(sc.request, document_path=path)
-            ok, why = evaluate(sc, state)
-            tools = ", ".join(c.name + ("(✗)" if not c.ok else "") for c in state.tool_calls) or "—"
-            trace = " → ".join(str(s) for _, s in state.readability_trace)
-            rows.append((i, sc.case, sc.request, tools, "Başarılı" if ok else "Başarısız",
-                         why, trace, round(time.perf_counter() - t0, 1)))
+        for run in range(1, runs + 1):
+            for i, sc in enumerate(SCENARIOS, 1):
+                if selected and i not in selected:
+                    continue
+                console.rule(f"[bold yellow]Tur {run}/{runs} · Senaryo {i}: {sc.case}")
+                console.print(f"[bold]İstek:[/] {sc.request}  [grey50]{sc.file or ''}[/]")
+                t0 = time.perf_counter()
+                path = str(ROOT / sc.file) if sc.file else None
+                state = await agent.run(sc.request, document_path=path)
+                ok, why = evaluate(sc, state)
+                tools = ", ".join(c.name + ("(✗)" if not c.ok else "") for c in state.tool_calls) or "—"
+                trace = " → ".join(str(s) for _, s in state.readability_trace)
+                rows.append((i, run, sc.case, sc.request, tools, "Başarılı" if ok else "Başarısız",
+                             why, trace, round(time.perf_counter() - t0, 1)))
 
-    out = ROOT / "docs" / "test_sonuclari.md"
-    lines = [
-        f"# Test Sonuçları\n\nModel: `{settings.model}` · {time.strftime('%Y-%m-%d %H:%M')}\n",
-        "| # | Durum | Kullanıcı isteği | Çağrılan araçlar | Sonuç | Not | Okunabilirlik | Süre (s) |",
-        "|---|---|---|---|---|---|---|---|",
-    ]
+    slug = re.sub(r"[^a-z0-9]+", "-", settings.model.lower()).strip("-")
+    out = ROOT / "docs" / f"test_sonuclari_{slug}.md"
+    lines = [f"# Test Sonuçları · `{settings.model}`\n",
+             f"{time.strftime('%Y-%m-%d %H:%M')} · {runs} tur\n",
+             "## Özet\n", "| # | Durum | Başarı | Ort. süre (s) |", "|---|---|---|---|"]
+    for i, sc in enumerate(SCENARIOS, 1):
+        mine = [r for r in rows if r[0] == i]
+        if mine:
+            ok = sum(r[5] == "Başarılı" for r in mine)
+            avg = round(sum(r[8] for r in mine) / len(mine), 1)
+            lines.append(f"| {i} | {sc.case} | {ok}/{len(mine)} | {avg} |")
+    lines += ["\n## Ayrıntı\n",
+              "| # | Tur | Durum | Kullanıcı isteği | Çağrılan araçlar | Sonuç | Not | Okunabilirlik | Süre (s) |",
+              "|---|---|---|---|---|---|---|---|---|"]
     for r in rows:
         lines.append("| " + " | ".join(str(x).replace("|", "/") for x in r) + " |")
     out.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    passed = sum(r[4] == "Başarılı" for r in rows)
-    console.print(f"\n[bold]{passed}/{len(rows)} senaryo başarılı[/] → {out.relative_to(ROOT)}")
+    passed = sum(r[5] == "Başarılı" for r in rows)
+    console.print(f"\n[bold]{passed}/{len(rows)} koşu başarılı[/] → {out.relative_to(ROOT)}")
 
 
 if __name__ == "__main__":
-    asyncio.run(main([int(a) for a in sys.argv[1:]]))
+    ap = argparse.ArgumentParser()
+    ap.add_argument("scenarios", nargs="*", type=int, help="Yalnızca bu senaryolar (boş: hepsi)")
+    ap.add_argument("--runs", type=int, default=1, help="Her senaryo kaç kez çalışsın")
+    a = ap.parse_args()
+    asyncio.run(main(a.scenarios, a.runs))
