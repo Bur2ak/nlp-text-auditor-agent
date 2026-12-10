@@ -1,0 +1,207 @@
+"""Ajan döngüsü: LLM (planlama/karar) ⇄ MCP Client ⇄ MCP Server.
+
+    kullanıcı isteği
+        → LLM: hangi araç? (araç listesi MCP'den KEŞFEDİLİR, kodda sabit değil)
+        → MCP call_tool → gözlem (tool result) → durum güncelle
+        → LLM: görev bitti mi? Hayır → yeni karar (döngü) / Evet → nihai yanıt
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import sys
+import time
+from contextlib import AsyncExitStack
+from typing import Protocol
+
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
+from openai import APIConnectionError, APIError, AsyncOpenAI
+
+from .config import ROOT, Settings, settings as default_settings
+from server.nlp.text_utils import detect_language
+
+from .prompts import ANSWER_LANGUAGE_NOTE, DOCUMENT_LOADED_NOTE, LANGUAGE_NAMES, SYSTEM_PROMPT
+from .state import AgentState, ToolCallRecord
+
+_THINK_RE = re.compile(r"<think>.*?</think>", re.DOTALL)
+
+
+class Reporter(Protocol):
+    """Ajanın yaptıklarını gösteren arayüz (terminal, test, sessiz)."""
+    def tools_discovered(self, tools: list) -> None: ...
+    def step(self, n: int) -> None: ...
+    def thought(self, text: str) -> None: ...
+    def tool_call(self, name: str, args: dict) -> None: ...
+    def tool_result(self, rec: ToolCallRecord) -> None: ...
+    def final(self, state: AgentState) -> None: ...
+
+
+class SilentReporter:
+    def __getattr__(self, _name):
+        return lambda *a, **k: None
+
+
+def _result_payload(result) -> dict | str:
+    """MCP CallToolResult → dict (yapısal çıktı varsa) ya da düz metin."""
+    if getattr(result, "structuredContent", None):
+        sc = result.structuredContent
+        return sc.get("result", sc) if isinstance(sc, dict) and set(sc) == {"result"} else sc
+    text = "\n".join(getattr(c, "text", "") for c in result.content)
+    try:
+        return json.loads(text)
+    except (json.JSONDecodeError, TypeError):
+        return text
+
+
+class TextAuditorAgent:
+    def __init__(self, reporter: Reporter | None = None, cfg: Settings = default_settings):
+        self.cfg = cfg
+        self.reporter = reporter or SilentReporter()
+        self.llm = AsyncOpenAI(base_url=cfg.base_url, api_key=cfg.api_key, timeout=cfg.llm_timeout)
+        self._stack = AsyncExitStack()
+        self.session: ClientSession | None = None
+        self.tools: list = []
+        self.openai_tools: list[dict] = []
+
+    # ------------------------------------------------------------ MCP bağlantısı
+    async def __aenter__(self):
+        params = StdioServerParameters(
+            command=sys.executable, args=["-m", "server.mcp_server"], cwd=str(ROOT))
+        try:
+            read, write = await self._stack.enter_async_context(stdio_client(params))
+            self.session = await self._stack.enter_async_context(ClientSession(read, write))
+            await self.session.initialize()
+            await self.discover_tools()
+        except BaseException:
+            await self._stack.aclose()
+            raise
+        return self
+
+    async def __aexit__(self, *exc):
+        await self._stack.aclose()
+
+    async def discover_tools(self) -> None:
+        """Tool Discovery: araç adları/açıklamaları/şemaları sunucudan okunur."""
+        self.tools = (await self.session.list_tools()).tools
+        self.openai_tools = [
+            {"type": "function", "function": {
+                "name": t.name, "description": t.description or "",
+                "parameters": t.inputSchema or {"type": "object", "properties": {}}}}
+            for t in self.tools
+        ]
+        self.reporter.tools_discovered(self.tools)
+
+    async def call_tool(self, state: AgentState, name: str, args: dict) -> ToolCallRecord:
+        self.reporter.tool_call(name, args)
+        t0 = time.perf_counter()
+        try:
+            res = await self.session.call_tool(name, args)
+            payload, ok = _result_payload(res), not res.isError
+        except Exception as exc:  # taşıma/protokol hatası
+            payload, ok = f"{type(exc).__name__}: {exc}", False
+        rec = ToolCallRecord(state.step, name, args, ok, payload, round(time.perf_counter() - t0, 2))
+        state.record(rec)
+        self.reporter.tool_result(rec)
+        return rec
+
+    # ------------------------------------------------------------ ajan döngüsü
+    async def run(self, request: str, document_text: str | None = None,
+                  document_path: str | None = None) -> AgentState:
+        state = AgentState(request=request)
+        user_content = request
+
+        # Girdi dosyası/metni MCP üzerinden sunucuya kaydedilir; LLM'e yalnızca doc_id gider.
+        if document_text or document_path:
+            args = {"path": document_path} if document_path else {"text": document_text}
+            rec = await self.call_tool(state, "load_document", args)
+            if not rec.ok:
+                state.status = "load_error"
+                state.final_answer = f"Doküman yüklenemedi: {rec.result}"
+                self.reporter.final(state)
+                return state
+            user_content += "\n\n" + DOCUMENT_LOADED_NOTE.format(**rec.result)
+        req_lang = detect_language(request)["language"]
+        user_content += "\n" + ANSWER_LANGUAGE_NOTE.format(language_name=LANGUAGE_NAMES[req_lang])
+
+        messages: list[dict] = [
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": user_content},
+        ]
+        tool_names = {t.name for t in self.tools}
+        failed_calls: set[str] = set()
+
+        while state.step < self.cfg.max_steps:
+            state.step += 1
+            self.reporter.step(state.step)
+            try:
+                resp = await self.llm.chat.completions.create(
+                    model=self.cfg.model, messages=messages, tools=self.openai_tools,
+                    temperature=self.cfg.temperature)
+            except APIConnectionError:
+                return self._fail(state, f"LLM sunucusuna bağlanılamadı ({self.cfg.base_url}). "
+                                         "Ollama çalışıyor mu? → `ollama serve`")
+            except APIError as exc:
+                return self._fail(state, f"LLM hatası: {exc}")
+
+            msg = resp.choices[0].message
+            content = _THINK_RE.sub("", msg.content or "").strip()
+            if content and msg.tool_calls:
+                self.reporter.thought(content)
+
+            # Görev tamamlandı mı? → LLM araç istemiyorsa nihai yanıtı vermiştir.
+            if not msg.tool_calls:
+                state.status, state.final_answer = "completed", content
+                self.reporter.final(state)
+                return state
+
+            messages.append({
+                "role": "assistant", "content": content,
+                "tool_calls": [{"id": tc.id, "type": "function",
+                                "function": {"name": tc.function.name,
+                                             "arguments": tc.function.arguments or "{}"}}
+                               for tc in msg.tool_calls]})
+
+            for tc in msg.tool_calls:
+                name, raw = tc.function.name, tc.function.arguments or "{}"
+                # --- Hata yönetimi: LLM kaynaklı hatalar araç çağrılmadan yakalanır
+                if name not in tool_names:
+                    out = {"error": f"Unknown tool '{name}'. Available: {sorted(tool_names)}"}
+                else:
+                    try:
+                        args = json.loads(raw) if isinstance(raw, str) else dict(raw)
+                    except json.JSONDecodeError as exc:
+                        args, out = None, {"error": f"Arguments are not valid JSON: {exc}"}
+                    if args is not None:
+                        signature = f"{name}:{json.dumps(args, sort_keys=True)}"
+                        if signature in failed_calls:
+                            out = {"error": "This exact call already failed. Change the arguments "
+                                            "or explain the problem to the user."}
+                        else:
+                            rec = await self.call_tool(state, name, args)
+                            out = rec.result if rec.ok else {"error": rec.result}
+                            if not rec.ok:
+                                failed_calls.add(signature)
+                messages.append({"role": "tool", "tool_call_id": tc.id,
+                                 "content": json.dumps(out, ensure_ascii=False)
+                                 if not isinstance(out, str) else out})
+
+        # Adım sınırı aşıldı: araçsız son bir özet iste
+        state.status = "max_steps"
+        messages.append({"role": "user", "content":
+                         "Step limit reached. Without calling tools, summarize what was achieved "
+                         "and what is missing, in the user's language."})
+        try:
+            resp = await self.llm.chat.completions.create(
+                model=self.cfg.model, messages=messages, temperature=self.cfg.temperature)
+            state.final_answer = _THINK_RE.sub("", resp.choices[0].message.content or "").strip()
+        except APIError as exc:
+            state.final_answer = f"Adım sınırına ulaşıldı; özet alınamadı ({exc})."
+        self.reporter.final(state)
+        return state
+
+    def _fail(self, state: AgentState, message: str) -> AgentState:
+        state.status, state.final_answer = "llm_error", message
+        self.reporter.final(state)
+        return state

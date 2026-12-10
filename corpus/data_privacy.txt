@@ -1,0 +1,5 @@
+Data protection regulations require organizations to collect only the personal data that is strictly necessary for a clearly defined purpose.
+
+Personal data includes any information relating to an identified or identifiable natural person, such as a name, an identification number, location data or an online identifier.
+
+Anonymization and pseudonymization are two common techniques used to reduce privacy risks when datasets are shared for research or analytics purposes.

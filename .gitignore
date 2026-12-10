@@ -1,0 +1,16 @@
+# Gizli bilgiler (yönerge: API anahtarları repoya konmaz)
+.env
+
+# Python / uv
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Hocanın yönerge dosyası (paylaşılmasın)
+NLP_Project_EN.pdf
+
+# macOS / IDE
+.DS_Store
+.vscode/
+.idea/

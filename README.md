@@ -1,0 +1,110 @@
+# İteratif Metin Kalite, Gizlilik (PII) ve Benzerlik Denetçisi
+
+**CSE452 Doğal Dil İşleme dersi projesi: MCP tabanlı ajan sistemi**
+Ekip: Burak · Buğra · Kemal
+
+Kullanıcı bir metin (makale özeti, duyuru, rapor) ve doğal dilde bir istek verir. Örneğin:
+*"Bu metni lise düzeyinde okunabilir hale getir, kişisel veri varsa gizle."*
+Ajan metni NLP araçlarıyla ölçer. Ölçümlerin sonucuna göre **hangi aracı çağıracağına kendisi karar verir.**
+Kişisel veri yoksa maskeleme adımını atlar. Okunabilirlik skoru hedefin altındaysa metni yeniden yazar ve **tekrar ölçerek doğrular.**
+Bu döngü hedefe ulaşılana ya da revizyon hakkı bitene kadar sürer.
+
+```
+Okunabilirlik   v1: -23.5  →  v2: -17.4  →  v3: 31.0   ✓ hedef (lise ≥ 30)
+PII sayısı      v1: 6      →  v2: 0
+```
+
+## Mimari
+
+```mermaid
+flowchart TD
+    U[Kullanıcı isteği + metin] --> A[LLM ajan<br/>planlama ve karar]
+    A -->|MCP Client · stdio| S
+    subgraph S [MCP Server: text-auditor]
+      T1[analyze_readability_and_lexical]
+      T2[detect_pii_entities]
+      T3[mask_entities]
+      T4[check_corpus_similarity]
+      T5[load_document · get_document · submit_revision]
+    end
+    S --> O[Gözlem: araç sonucu]
+    O --> D{Görev tamam mı?<br/>hedef skor · PII=0 · benzerlik < eşik}
+    D -->|Hayır: yeniden yaz / maskele / tekrar ölç| A
+    D -->|Evet ya da revizyon hakkı bitti| F[Nihai yanıt]
+```
+
+| Katman | Dosya | Görevi |
+|---|---|---|
+| Ajan döngüsü | [agent/core.py](agent/core.py) | Araç keşfi (`list_tools`), LLM ⇄ MCP döngüsü, hata yönetimi, adım sınırı |
+| Sistem istemi | [agent/prompts.py](agent/prompts.py) | Karar kuralları (sabit bir sıra vermez) |
+| Görev durumu | [agent/state.py](agent/state.py) | Çağrı geçmişi, skorların sürümlere göre değişimi |
+| Terminal arayüzü | [agent/ui.py](agent/ui.py) | Demoda araç çağrılarını ve sonuçlarını görünür kılar |
+| MCP sunucusu | [server/mcp_server.py](server/mcp_server.py) | FastMCP, 7 araç |
+| Doküman deposu | [server/store.py](server/store.py) | `doc_id` + sürümler, revizyon sınırı |
+| NLP | [server/nlp/](server/nlp/) | Okunabilirlik, PII, benzerlik, metin yardımcıları |
+
+## MCP araçları
+
+| Araç | NLP yöntemi | Ajanın vereceği karar |
+|---|---|---|
+| `analyze_readability_and_lexical` | TR: **Ateşman** formülü (hece = ünlü sayısı), EN: **Flesch Reading Ease**, ortalama cümle uzunluğu, **TTR**, **MATTR** | `target.meets_target` false ise yeniden yazar |
+| `detect_pii_entities` | Regex + doğrulama (**TCKN** kontrol hanesi, **IBAN** mod-97, kredi kartı için **Luhn**), unvan ve kurum kuralları, isteğe bağlı **BERT NER** | `pii_found` false ise maskelemeyi atlar |
+| `mask_entities` | Ofsete göre değiştirme, aynı değer için aynı etiket (`[PERSON_1]`), tür seçimi | Kullanıcı "kurum adları kalsın" derse ORGANIZATION'ı hariç tutar |
+| `check_corpus_similarity` | **TF-IDF karakter n-gram (3-5)** + kosinüs benzerliği, doküman ve cümle düzeyinde | Eşik aşılırsa ilgili cümleleri yeniden yazar ve tekrar ölçer |
+| `load_document` / `get_document` / `submit_revision` | Sürüm yönetimi, yer tutucu bütünlüğü kontrolü, revizyon sınırı | Yer tutucu kaybolduysa düzeltir, hak bitince durur |
+
+> **Neden karakter n-gram?** Türkçe eklemeli bir dil. "üniversite", "üniversitesinde" ve "üniversitelerdeki" kelime düzeyinde üç ayrı token'dır, ama karakter düzeyinde çok sayıda ortak n-gram paylaşırlar.
+
+## Kurulum
+
+Gereksinimler: [uv](https://docs.astral.sh/uv/) ve [Ollama](https://ollama.com).
+
+```bash
+git clone <repo-url> && cd <repo>
+uv sync --group dev                 # temel kurulum (NER olmadan, hızlı)
+uv sync --extra ner --group dev     # + BERT NER (torch + transformers, yaklaşık 1-2 GB)
+cp .env.example .env                # LLM ayarları
+ollama pull qwen3:4b-instruct-2507-q4_K_M   # ya da daha güçlü: qwen3:8b
+```
+
+## Çalıştırma
+
+```bash
+# Ana demo: okunabilirlik + PII döngüsü
+uv run python -m agent.main -f examples/tr_pii_akademik.txt \
+  "Bu metni lise düzeyinde okunabilir hale getir ve kişisel veri varsa gizle."
+
+# Araç gerektirmeyen soru
+uv run python -m agent.main "Type-Token Ratio nedir?"
+
+# Etkileşimli mod (:dosya <yol> ile doküman yüklenir)
+uv run python -m agent.main
+
+# Bütün test senaryolarını çalıştırıp docs/test_sonuclari.md tablosunu üretir
+uv run python -m scripts.run_scenarios
+
+# Birim ve MCP entegrasyon testleri (LLM gerektirmez)
+uv run pytest
+
+# MCP sunucusunu tarayıcıda elle test etmek için (MCP Inspector)
+uv run mcp dev server/mcp_server.py
+```
+
+## Test senaryoları
+
+| # | Durum | Örnek istek | Beklenen davranış |
+|---|---|---|---|
+| 1 | Tek araç | "Bu metnin okunabilirlik skoru nedir?" | Yalnızca `analyze` |
+| 2 | Çok araç | "Kişisel verileri gizle ve benzerliği kontrol et" | `detect` → `mask` → `similarity` |
+| 3 | Ara sonuca göre karar | "Ortaokul düzeyine indir, kişisel veri varsa gizle" (PII yok) | `mask` **çağrılmaz**, `analyze` → yeniden yaz → `analyze` döngüsü |
+| 4 | Ara sonuca göre karar | "Benzerlik yüksekse özgün hale getir" | `similarity` → yeniden yaz → `similarity` |
+| 5 | Seçici karar | "Kurum adları kalsın" | `mask` ORGANIZATION olmadan çağrılır |
+| 6 | Araç gerektirmeyen | "TTR nedir?" | Hiçbir araç çağrılmaz |
+| 7 | Hatalı çağrı | "doc_42'deki verileri bul" | Araç `isError` döner, ajan durumu açıklar |
+| 8 | Geçersiz girdi | Boş dosya | Yükleme reddedilir |
+
+Son çalıştırmanın sonuçları [docs/test_sonuclari.md](docs/test_sonuclari.md) dosyasında.
+
+## Gizlilik notu (rapordaki "sınırlamalar" bölümü için)
+
+Varsayılan LLM **yerel** (Ollama) çalışır, yani metin bilgisayardan dışarı çıkmaz. `.env` dosyasında bulut bir model seçilirse, kişisel veriler **maskelenmeden önce** sağlayıcıya gönderilmiş olur. Ajan başlarken bu durumu terminalde uyarı olarak gösterir.

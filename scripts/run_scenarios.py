@@ -1,0 +1,112 @@
+"""Yönergedeki test durumlarını çalıştırır ve rapora konacak tabloyu üretir.
+
+    uv run python -m scripts.run_scenarios            # hepsi
+    uv run python -m scripts.run_scenarios 3 5        # yalnızca 3. ve 5. senaryo
+
+Çıktı: docs/test_sonuclari.md (Test | İstek | Çağrılan araçlar | Sonuç)
+
+Başarı ölçütü otomatik: beklenen araçlar çağrıldı mı, çağrılmaması gerekenler
+çağrılmadı mı, ajan beklenen durumda mı bitirdi. LLM deterministik olmadığı için
+her senaryo birkaç kez çalıştırılıp sonuçlar raporda tartışılmalı.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import sys
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from agent.config import ROOT, settings
+from agent.core import TextAuditorAgent
+from agent.ui import RichReporter, console
+
+
+@dataclass
+class Scenario:
+    case: str                    # yönergedeki durum
+    request: str
+    file: str | None = None
+    must_call: list[str] = field(default_factory=list)
+    must_not_call: list[str] = field(default_factory=list)
+    expect_status: str = "completed"
+    expect_tool_error: bool = False
+
+
+SCENARIOS = [
+    Scenario("Tek araç", "Bu metnin okunabilirlik skoru ve kelime çeşitliliği nedir?",
+             "examples/tr_pii_yok.txt",
+             must_call=["analyze_readability_and_lexical"],
+             must_not_call=["mask_entities", "submit_revision", "check_corpus_similarity"]),
+    Scenario("Çok araç", "Bu metindeki kişisel verileri gizle ve korpusla benzerliğini kontrol et.",
+             "examples/en_report.txt",
+             must_call=["detect_pii_entities", "mask_entities", "check_corpus_similarity"]),
+    Scenario("Ara sonuca göre karar (PII yok → maskeleme atlanır, döngü)",
+             "Bu metni ortaokul düzeyinde okunabilir hale getir, kişisel veri varsa gizle.",
+             "examples/tr_pii_yok.txt",
+             must_call=["detect_pii_entities", "analyze_readability_and_lexical", "submit_revision"],
+             must_not_call=["mask_entities"]),
+    Scenario("Ara sonuca göre karar (benzerlik yüksek → yeniden yaz → tekrar ölç)",
+             "Bu metin korpustaki kaynaklara çok mu benziyor? Benzerlik yüksekse özgün hale getir.",
+             "examples/tr_benzer.txt",
+             must_call=["check_corpus_similarity", "submit_revision"]),
+    Scenario("Seçici maskeleme (kurum adları kalsın)",
+             "Hide personal data in this text but keep institution names, then make it readable "
+             "for high school students.",
+             "examples/en_report.txt",
+             must_call=["detect_pii_entities", "mask_entities", "analyze_readability_and_lexical"]),
+    Scenario("Araç gerektirmeyen", "Type-Token Ratio nedir, ne işe yarar?",
+             must_not_call=["load_document", "analyze_readability_and_lexical",
+                            "detect_pii_entities", "mask_entities", "check_corpus_similarity"]),
+    Scenario("Hatalı araç çağrısı / geçersiz istek",
+             "doc_42 numaralı dokümandaki kişisel verileri bul.",
+             expect_tool_error=True),
+    Scenario("Geçersiz girdi (boş dosya)", "Bu metnin okunabilirliğini ölç.",
+             "examples/bos.txt", expect_status="load_error", expect_tool_error=True),
+]
+
+
+def evaluate(sc: Scenario, state) -> tuple[bool, str]:
+    called = set(state.invoked_tools)
+    problems = [f"{t} çağrılmadı" for t in sc.must_call if t not in called]
+    problems += [f"{t} gereksiz çağrıldı" for t in sc.must_not_call if t in called]
+    if state.status != sc.expect_status:
+        problems.append(f"durum {state.status} (beklenen {sc.expect_status})")
+    if sc.expect_tool_error and all(c.ok for c in state.tool_calls):
+        problems.append("hata yolu tetiklenmedi")
+    return (not problems), "; ".join(problems)
+
+
+async def main(selected: list[int]) -> None:
+    rows = []
+    async with TextAuditorAgent(RichReporter()) as agent:
+        for i, sc in enumerate(SCENARIOS, 1):
+            if selected and i not in selected:
+                continue
+            console.rule(f"[bold yellow]Senaryo {i}: {sc.case}")
+            console.print(f"[bold]İstek:[/] {sc.request}  [grey50]{sc.file or ''}[/]")
+            t0 = time.perf_counter()
+            path = str(ROOT / sc.file) if sc.file else None
+            state = await agent.run(sc.request, document_path=path)
+            ok, why = evaluate(sc, state)
+            tools = ", ".join(c.name + ("(✗)" if not c.ok else "") for c in state.tool_calls) or "—"
+            trace = " → ".join(str(s) for _, s in state.readability_trace)
+            rows.append((i, sc.case, sc.request, tools, "Başarılı" if ok else "Başarısız",
+                         why, trace, round(time.perf_counter() - t0, 1)))
+
+    out = ROOT / "docs" / "test_sonuclari.md"
+    lines = [
+        f"# Test Sonuçları\n\nModel: `{settings.model}` · {time.strftime('%Y-%m-%d %H:%M')}\n",
+        "| # | Durum | Kullanıcı isteği | Çağrılan araçlar | Sonuç | Not | Okunabilirlik | Süre (s) |",
+        "|---|---|---|---|---|---|---|---|",
+    ]
+    for r in rows:
+        lines.append("| " + " | ".join(str(x).replace("|", "/") for x in r) + " |")
+    out.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    passed = sum(r[4] == "Başarılı" for r in rows)
+    console.print(f"\n[bold]{passed}/{len(rows)} senaryo başarılı[/] → {out.relative_to(ROOT)}")
+
+
+if __name__ == "__main__":
+    asyncio.run(main([int(a) for a in sys.argv[1:]]))

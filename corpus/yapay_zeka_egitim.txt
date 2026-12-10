@@ -1,0 +1,7 @@
+Yapay zekâ destekli eğitim sistemleri, öğrencilerin öğrenme hızına göre içerik sunabilen uyarlanabilir yapılar olarak tanımlanmaktadır.
+
+Bu sistemler, öğrencinin geçmiş performans verilerini analiz ederek bir sonraki konunun zorluk düzeyini otomatik olarak belirler. Öğretmenler ise elde edilen raporlar sayesinde sınıf genelindeki eksiklikleri daha erken fark edebilir.
+
+Ancak yapay zekâ uygulamalarının eğitimde yaygınlaşması, öğrenci verilerinin gizliliği konusunda ciddi soru işaretleri doğurmaktadır. Kişisel verilerin hangi amaçla toplandığı, ne kadar süre saklandığı ve kimlerle paylaşıldığı açık bir şekilde belirtilmelidir.
+
+Uzmanlar, teknolojinin öğretmenin yerini almak yerine onun karar verme sürecini destekleyen bir araç olarak konumlandırılması gerektiğini vurgulamaktadır.
