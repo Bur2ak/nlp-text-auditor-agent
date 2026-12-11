@@ -132,3 +132,20 @@ def test_hallucinated_tool_claim_detected():
     names = {"detect_pii_entities", "mask_entities"}
     assert TextAuditorAgent._completion_problem(st, "mask_entities ile gizlendi", names)
     assert TextAuditorAgent._completion_problem(st, "detect_pii_entities 3 varlık buldu", names) is None
+
+
+def test_unmet_target_with_revisions_left_blocks_finish():
+    from agent.core import TextAuditorAgent
+    from agent.state import AgentState, ToolCallRecord
+
+    def run(request):
+        st = AgentState(request)
+        st.record(ToolCallRecord(1, "submit_revision", {}, True,
+                                 {"version": 2, "revisions_left": 2}, 0))
+        st.record(ToolCallRecord(2, "analyze_readability_and_lexical", {}, True,
+                                 {"version": 2, "readability_score": 37.0,
+                                  "target": {"meets_target": False}}, 0))
+        return TextAuditorAgent._completion_problem(st, "bitti", set())
+
+    assert "not met" in run("Bu metni lise düzeyine indir")
+    assert run("Bu metin korpusa benziyor mu?") is None   # hedef istenmediyse zorlanmaz

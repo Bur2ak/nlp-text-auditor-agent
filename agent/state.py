@@ -34,6 +34,8 @@ class AgentState:
     pii_trace: list[tuple[int, int]] = field(default_factory=list)            # (version, count)
     similarity_trace: list[tuple[int, float]] = field(default_factory=list)   # (version, max sim)
     final_answer: str = ""
+    target_met: bool | None = None       # son ölçümde hedef tuttu mu (hedef verilmişse)
+    revisions_left: int | None = None
 
     def record(self, rec: ToolCallRecord) -> None:
         self.tool_calls.append(rec)
@@ -44,8 +46,15 @@ class AgentState:
             self.doc_id = r.get("doc_id")
         elif rec.name == "analyze_readability_and_lexical":
             self.readability_trace.append((v, r["readability_score"]))
+            if "target" in r:
+                self.target_met = r["target"]["meets_target"]
         elif rec.name == "detect_pii_entities":
             self.pii_trace.append((v, r["entity_count"]))
+        elif rec.name in ("submit_revision", "get_document"):
+            if "revisions_left" in r:
+                self.revisions_left = r["revisions_left"]
+            elif "max_revisions" in r:
+                self.revisions_left = r["max_revisions"] - r["revisions_used"]
         elif rec.name == "check_corpus_similarity":
             self.similarity_trace.append((v, r["max_sentence_similarity"]))
 

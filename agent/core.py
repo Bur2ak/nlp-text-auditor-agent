@@ -28,6 +28,16 @@ from .state import AgentState, ToolCallRecord
 _THINK_RE = re.compile(r"<think>.*?</think>", re.DOTALL)
 
 
+_LEVEL_WORDS = ("ilkokul", "ortaokul", "lise", "üniversite", "universite", "düzey", "seviye",
+                "okunabilir", "reading level", "readable", "high school", "middle school", "grade")
+
+
+def _asks_for_level(request: str) -> bool:
+    """Kullanıcı açıkça bir okunabilirlik hedefi istedi mi? (istemediyse zorlamayız)"""
+    r = request.lower()
+    return any(w in r for w in _LEVEL_WORDS)
+
+
 class Reporter(Protocol):
     """Ajanın yaptıklarını gösteren arayüz (terminal, test, sessiz)."""
     def tools_discovered(self, tools: list) -> None: ...
@@ -157,7 +167,7 @@ class TextAuditorAgent:
             # Görev tamamlandı mı? → LLM araç istemiyorsa nihai yanıtı vermek istiyordur.
             if not msg.tool_calls:
                 note = self._completion_problem(state, content, tool_names)
-                if note and verify_nudges < 2:
+                if note and verify_nudges < 3:
                     # Doğrulanmamış iddiayla bitirmeye izin verme: döngüye geri gönder
                     verify_nudges += 1
                     self.reporter.completion_check(note)
@@ -222,6 +232,11 @@ class TextAuditorAgent:
             return (f"[completion check] Version {unverified} was submitted but never measured. "
                     "Measure it with the relevant tool before giving the final answer; do not "
                     "report scores you have not measured.")
+        if state.target_met is False and state.revisions_left and _asks_for_level(state.request):
+            return (f"[completion check] The readability target is not met yet and you still have "
+                    f"{state.revisions_left} revision(s) left. Simplify more aggressively (split "
+                    "every long sentence, use shorter common words) and measure again. Stop only "
+                    "if further simplification would change the meaning, and say so.")
         called = set(state.invoked_tools)
         claimed = sorted(t for t in tool_names if t in answer and t not in called)
         if claimed:

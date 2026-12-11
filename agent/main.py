@@ -12,6 +12,8 @@ import argparse
 import asyncio
 from pathlib import Path
 
+import httpx
+
 from .config import settings
 from .core import TextAuditorAgent
 from .ui import RichReporter, console
@@ -38,9 +40,34 @@ async def _interactive(agent: TextAuditorAgent) -> None:
         pending_path = None
 
 
+MIN_CONTEXT = 8192
+
+
+def _check_ollama_context() -> None:
+    """Ollama'nın varsayılan 4096 bağlamı bu ajan için yetersiz: başta uyar."""
+    if not settings.is_local:
+        return
+    api = settings.base_url.rsplit("/v1", 1)[0] + "/api/show"
+    try:
+        info = httpx.post(api, json={"model": settings.model}, timeout=10).json()
+    except Exception:
+        return  # Ollama değilse ya da kapalıysa ajan kendi hatasını verir
+    ctx = 0
+    for line in (info.get("parameters") or "").splitlines():
+        parts = line.split()
+        if parts[:1] == ["num_ctx"]:
+            ctx = int(parts[1])
+    if ctx < MIN_CONTEXT:
+        console.print(
+            f"[bold red]⚠ '{settings.model}' bağlam uzunluğu {ctx or 'varsayılan (4096)'} token. "
+            f"Bu ajan için en az {MIN_CONTEXT} gerekir; yoksa Ollama sistem istemini keser.[/]\n"
+            "  Çözüm: ./scripts/ollama_modelleri_kur.sh  ve  .env → LLM_MODEL=auditor-4b")
+
+
 async def _main(args: argparse.Namespace) -> None:
     where = "yerel" if settings.is_local else "BULUT (metin sağlayıcıya gönderilir!)"
     console.print(f"[grey50]LLM: {settings.model} @ {settings.base_url} [{where}][/]")
+    _check_ollama_context()
     async with TextAuditorAgent(RichReporter(verbose=args.verbose)) as agent:
         if args.request:
             path = str(Path(args.file).resolve()) if args.file else None

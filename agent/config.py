@@ -17,7 +17,7 @@ class Settings:
     # OpenAI uyumlu herhangi bir uç nokta: Ollama (yerel), Gemini, Claude, OpenAI...
     base_url: str = os.getenv("LLM_BASE_URL", "http://localhost:11434/v1")
     api_key: str = os.getenv("LLM_API_KEY", "ollama")
-    model: str = os.getenv("LLM_MODEL", "qwen3:4b-instruct-2507-q4_K_M")
+    model: str = os.getenv("LLM_MODEL", "auditor-4b")
     temperature: float = float(os.getenv("LLM_TEMPERATURE", "0.2"))
     max_steps: int = int(os.getenv("AGENT_MAX_STEPS", "14"))
     # qwen3 gibi "düşünen" modellerde düşünme modunu kapatır (/no_think): çok daha hızlı

@@ -66,7 +66,7 @@ git clone <repo-url> && cd <repo>
 uv sync --group dev                 # temel kurulum (NER olmadan, hızlı)
 uv sync --extra ner --group dev     # + BERT NER (torch + transformers, yaklaşık 1-2 GB)
 cp .env.example .env                # LLM ayarları
-ollama pull qwen3:4b-instruct-2507-q4_K_M   # ya da daha güçlü: qwen3:8b
+./scripts/ollama_modelleri_kur.sh   # qwen3 4B/8B indirir, 16K bağlamlı auditor-4b / auditor-8b oluşturur
 ```
 
 ## Çalıştırma
@@ -84,7 +84,7 @@ uv run python -m agent.main
 
 # Bütün test senaryoları → docs/test_sonuclari_<model>.md
 uv run python -m scripts.run_scenarios            # --runs 3 ile her biri 3 kez
-LLM_MODEL=qwen3:8b LLM_DISABLE_THINKING=1 uv run python -m scripts.run_scenarios
+LLM_MODEL=auditor-8b uv run python -m scripts.run_scenarios
 
 # Birim ve MCP entegrasyon testleri (LLM gerektirmez)
 uv run pytest
@@ -107,6 +107,8 @@ uv run mcp dev server/mcp_server.py
 | 8 | Geçersiz girdi | Boş dosya | Yükleme reddedilir |
 
 Model başına sonuçlar `docs/test_sonuclari_<model>.md` dosyalarında. Karşılaştırma: [docs/MODEL_KARSILASTIRMA.md](docs/MODEL_KARSILASTIRMA.md).
+
+> ⚠ **Bağlam uzunluğu:** Ollama modelleri varsayılan olarak 4096 token bağlamla çalışır. Bu ajanda sistem istemi ve araç şemaları tek başına ~2.5K token tutar. Bağlam dolunca Ollama konuşmanın başını sessizce keser; model döngüye girer, araç uydurur ve çok yavaşlar. Bu yüzden `qwen3:...` yerine her zaman kurulum betiğinin oluşturduğu `auditor-4b` / `auditor-8b` takma adlarını kullanın. Ajan açılışta bağlamı kontrol eder ve kısaysa uyarır.
 
 ## Gizlilik notu (rapordaki "sınırlamalar" bölümü için)
 

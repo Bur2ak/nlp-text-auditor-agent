@@ -35,6 +35,7 @@ class Scenario:
     must_not_call: list[str] = field(default_factory=list)
     expect_status: str = "completed"
     expect_tool_error: bool = False
+    readability_goal: bool = False   # istek bir okuma düzeyi hedefi içeriyor mu
 
 
 SCENARIOS = [
@@ -49,7 +50,7 @@ SCENARIOS = [
              "Bu metni ortaokul düzeyinde okunabilir hale getir, kişisel veri varsa gizle.",
              "examples/tr_pii_yok.txt",
              must_call=["detect_pii_entities", "analyze_readability_and_lexical", "submit_revision"],
-             must_not_call=["mask_entities"]),
+             must_not_call=["mask_entities"], readability_goal=True),
     Scenario("Ara sonuca göre karar (benzerlik yüksek → yeniden yaz → tekrar ölç)",
              "Bu metin korpustaki kaynaklara çok mu benziyor? Benzerlik yüksekse özgün hale getir.",
              "examples/tr_benzer.txt",
@@ -58,7 +59,8 @@ SCENARIOS = [
              "Hide personal data in this text but keep institution names, then make it readable "
              "for high school students.",
              "examples/en_report.txt",
-             must_call=["detect_pii_entities", "mask_entities", "analyze_readability_and_lexical"]),
+             must_call=["detect_pii_entities", "mask_entities", "analyze_readability_and_lexical"],
+             readability_goal=True),
     Scenario("Araç gerektirmeyen", "Type-Token Ratio nedir, ne işe yarar?",
              must_not_call=["load_document", "analyze_readability_and_lexical",
                             "detect_pii_entities", "mask_entities", "check_corpus_similarity"]),
@@ -81,7 +83,7 @@ def evaluate(sc: Scenario, state) -> tuple[bool, str]:
     return (not problems), "; ".join(problems)
 
 
-async def main(selected: list[int], runs: int) -> None:
+async def main(selected: list[int], runs: int, merge: bool = False) -> None:
     rows = []
     async with TextAuditorAgent(RichReporter()) as agent:
         for run in range(1, runs + 1):
@@ -96,23 +98,36 @@ async def main(selected: list[int], runs: int) -> None:
                 ok, why = evaluate(sc, state)
                 tools = ", ".join(c.name + ("(✗)" if not c.ok else "") for c in state.tool_calls) or "—"
                 trace = " → ".join(str(s) for _, s in state.readability_trace)
+                target = ({True: "✓", False: "✗", None: "—"}[state.target_met]
+                          if sc.readability_goal else "—")
                 rows.append((i, run, sc.case, sc.request, tools, "Başarılı" if ok else "Başarısız",
-                             why, trace, round(time.perf_counter() - t0, 1)))
+                             why, trace, target, round(time.perf_counter() - t0, 1)))
 
     slug = re.sub(r"[^a-z0-9]+", "-", settings.model.lower()).strip("-")
     out = ROOT / "docs" / f"test_sonuclari_{slug}.md"
+    if merge and out.exists():
+        # Seçilmeyen senaryoların önceki sonuçlarını koru
+        done = {r[0] for r in rows}
+        for line in out.read_text(encoding="utf-8").splitlines():
+            cells = [c.strip() for c in line.strip().strip("|").split("|")]
+            if len(cells) == 10 and cells[0].isdigit() and int(cells[0]) not in done:
+                rows.append((int(cells[0]), int(cells[1]), *cells[2:9], float(cells[9])))
+        rows.sort(key=lambda r: (r[1], r[0]))
     lines = [f"# Test Sonuçları · `{settings.model}`\n",
              f"{time.strftime('%Y-%m-%d %H:%M')} · {runs} tur\n",
-             "## Özet\n", "| # | Durum | Başarı | Ort. süre (s) |", "|---|---|---|---|"]
+             "## Özet\n", "| # | Durum | Doğru araç kararı | Okunabilirlik hedefi | Ort. süre (s) |",
+             "|---|---|---|---|---|"]
     for i, sc in enumerate(SCENARIOS, 1):
         mine = [r for r in rows if r[0] == i]
         if mine:
             ok = sum(r[5] == "Başarılı" for r in mine)
-            avg = round(sum(r[8] for r in mine) / len(mine), 1)
-            lines.append(f"| {i} | {sc.case} | {ok}/{len(mine)} | {avg} |")
+            avg = round(sum(r[9] for r in mine) / len(mine), 1)
+            hits = [r[8] for r in mine if r[8] != "—"]
+            tgt = f"{hits.count('✓')}/{len(hits)}" if hits else "—"
+            lines.append(f"| {i} | {sc.case} | {ok}/{len(mine)} | {tgt} | {avg} |")
     lines += ["\n## Ayrıntı\n",
-              "| # | Tur | Durum | Kullanıcı isteği | Çağrılan araçlar | Sonuç | Not | Okunabilirlik | Süre (s) |",
-              "|---|---|---|---|---|---|---|---|---|"]
+              "| # | Tur | Durum | Kullanıcı isteği | Çağrılan araçlar | Sonuç | Not | Okunabilirlik | Hedef | Süre (s) |",
+              "|---|---|---|---|---|---|---|---|---|---|"]
     for r in rows:
         lines.append("| " + " | ".join(str(x).replace("|", "/") for x in r) + " |")
     out.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -124,5 +139,7 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("scenarios", nargs="*", type=int, help="Yalnızca bu senaryolar (boş: hepsi)")
     ap.add_argument("--runs", type=int, default=1, help="Her senaryo kaç kez çalışsın")
+    ap.add_argument("--merge", action="store_true",
+                    help="Diğer senaryoların önceki sonuçlarını dosyada koru")
     a = ap.parse_args()
-    asyncio.run(main(a.scenarios, a.runs))
+    asyncio.run(main(a.scenarios, a.runs, a.merge))
