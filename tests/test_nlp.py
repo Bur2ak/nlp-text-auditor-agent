@@ -21,8 +21,8 @@ EX = ROOT / "examples"
 
 # ------------------------------------------------------------ metin yardımcıları
 def test_language_detection():
-    assert detect_language((EX / "tr_pii_yok.txt").read_text())["language"] == "tr"
-    assert detect_language((EX / "en_report.txt").read_text())["language"] == "en"
+    assert detect_language((EX / "tr_pii_yok.txt").read_text(encoding="utf-8"))["language"] == "tr"
+    assert detect_language((EX / "en_report.txt").read_text(encoding="utf-8"))["language"] == "en"
 
 
 def test_sentence_split_keeps_abbreviations():
@@ -37,7 +37,7 @@ def test_turkish_syllables_equal_vowels():
 
 
 def test_simpler_text_scores_higher():
-    hard = (EX / "tr_pii_yok.txt").read_text()
+    hard = (EX / "tr_pii_yok.txt").read_text(encoding="utf-8")
     easy = "Kent planı halkla yapılmalı. Halk karar sürecine katılmalı. Böylece itiraz azalır."
     assert readability.analyze(easy, "tr")["readability_score"] > \
         readability.analyze(hard, "tr")["readability_score"]
@@ -59,14 +59,14 @@ def test_validators():
 
 
 def test_detect_turkish_pii():
-    found = pii.detect((EX / "tr_pii_akademik.txt").read_text(), "tr")
+    found = pii.detect((EX / "tr_pii_akademik.txt").read_text(encoding="utf-8"), "tr")
     types = found["counts_by_type"]
     for t in ("EMAIL", "PHONE", "TCKN", "PERSON", "ORGANIZATION"):
         assert t in types, t
 
 
 def test_no_pii_text():
-    assert not pii.detect((EX / "tr_pii_yok.txt").read_text(), "tr")["pii_found"]
+    assert not pii.detect((EX / "tr_pii_yok.txt").read_text(encoding="utf-8"), "tr")["pii_found"]
 
 
 def test_mask_selected_types_and_stable_numbering():
@@ -85,12 +85,12 @@ def test_mask_unknown_type():
 
 # ------------------------------------------------------------ benzerlik
 def test_copied_text_is_flagged():
-    r = similarity.check((EX / "tr_benzer.txt").read_text(), "tr", ROOT / "corpus")
+    r = similarity.check((EX / "tr_benzer.txt").read_text(encoding="utf-8"), "tr", ROOT / "corpus")
     assert r["exceeds_threshold"] and r["flagged_sentence_count"] >= 2
 
 
 def test_original_text_not_flagged():
-    r = similarity.check((EX / "tr_pii_yok.txt").read_text(), "tr", ROOT / "corpus")
+    r = similarity.check((EX / "tr_pii_yok.txt").read_text(encoding="utf-8"), "tr", ROOT / "corpus")
     assert not r["exceeds_threshold"]
 
 

@@ -72,7 +72,12 @@ SCENARIOS = [
 ]
 
 
-def evaluate(sc: Scenario, state) -> tuple[bool, str]:
+OK, PARTIAL, FAIL = "Başarılı", "Kısmen başarılı", "Başarısız"
+# "Doğru araç kararı" sütununda sayılan sonuçlar
+CORRECT_DECISION = (OK, PARTIAL)
+
+
+def evaluate(sc: Scenario, state) -> tuple[str, str]:
     called = set(state.invoked_tools)
     problems = [f"{t} çağrılmadı" for t in sc.must_call if t not in called]
     problems += [f"{t} gereksiz çağrıldı" for t in sc.must_not_call if t in called]
@@ -80,7 +85,12 @@ def evaluate(sc: Scenario, state) -> tuple[bool, str]:
         problems.append(f"durum {state.status} (beklenen {sc.expect_status})")
     if sc.expect_tool_error and all(c.ok for c in state.tool_calls):
         problems.append("hata yolu tetiklenmedi")
-    return (not problems), "; ".join(problems)
+    if problems:
+        return FAIL, "; ".join(problems)
+    # Araç kararları doğru ama istenen okuma düzeyine ulaşılamadıysa tam başarı sayılmaz
+    if sc.readability_goal and state.target_met is False:
+        return PARTIAL, "araç kararları doğru; okunabilirlik hedefine ulaşılamadı"
+    return OK, ""
 
 
 async def main(selected: list[int], runs: int, merge: bool = False) -> None:
@@ -95,12 +105,12 @@ async def main(selected: list[int], runs: int, merge: bool = False) -> None:
                 t0 = time.perf_counter()
                 path = str(ROOT / sc.file) if sc.file else None
                 state = await agent.run(sc.request, document_path=path)
-                ok, why = evaluate(sc, state)
+                result, why = evaluate(sc, state)
                 tools = ", ".join(c.name + ("(✗)" if not c.ok else "") for c in state.tool_calls) or "—"
                 trace = " → ".join(str(s) for _, s in state.readability_trace)
                 target = ({True: "✓", False: "✗", None: "—"}[state.target_met]
                           if sc.readability_goal else "—")
-                rows.append((i, run, sc.case, sc.request, tools, "Başarılı" if ok else "Başarısız",
+                rows.append((i, run, sc.case, sc.request, tools, result,
                              why, trace, target, round(time.perf_counter() - t0, 1)))
 
     slug = re.sub(r"[^a-z0-9]+", "-", settings.model.lower()).strip("-")
@@ -120,7 +130,7 @@ async def main(selected: list[int], runs: int, merge: bool = False) -> None:
     for i, sc in enumerate(SCENARIOS, 1):
         mine = [r for r in rows if r[0] == i]
         if mine:
-            ok = sum(r[5] == "Başarılı" for r in mine)
+            ok = sum(r[5] in CORRECT_DECISION for r in mine)
             avg = round(sum(r[9] for r in mine) / len(mine), 1)
             hits = [r[8] for r in mine if r[8] != "—"]
             tgt = f"{hits.count('✓')}/{len(hits)}" if hits else "—"
@@ -131,8 +141,10 @@ async def main(selected: list[int], runs: int, merge: bool = False) -> None:
     for r in rows:
         lines.append("| " + " | ".join(str(x).replace("|", "/") for x in r) + " |")
     out.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    passed = sum(r[5] == "Başarılı" for r in rows)
-    console.print(f"\n[bold]{passed}/{len(rows)} koşu başarılı[/] → {out.relative_to(ROOT)}")
+    passed = sum(r[5] == OK for r in rows)
+    partial = sum(r[5] == PARTIAL for r in rows)
+    console.print(f"\n[bold]{passed}/{len(rows)} koşu başarılı, {partial} kısmen başarılı[/] "
+                  f"→ {out.relative_to(ROOT)}")
 
 
 if __name__ == "__main__":
