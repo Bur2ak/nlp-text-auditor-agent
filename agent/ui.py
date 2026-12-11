@@ -71,6 +71,10 @@ class RichReporter:
     def rate_limited(self, delay: float) -> None:
         console.print(f"[yellow]⏳ LLM hız sınırı (429) — {delay:.0f} sn bekleniyor…[/yellow]")
 
+    def server_busy(self, status: int, delay: float, attempt: int, total: int) -> None:
+        console.print(f"[yellow]⏳ LLM sağlayıcısı geçici olarak yanıt veremiyor ({status}) — "
+                      f"{delay:.0f} sn sonra yeniden denenecek ({attempt}/{total})…[/yellow]")
+
     def completion_check(self, note: str) -> None:
         console.print(f"[bold yellow]⚠ Görev tamamlandı mı? → Hayır.[/] [yellow]{note}[/]")
 

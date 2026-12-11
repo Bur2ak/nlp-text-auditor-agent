@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="470" viewBox="0 0 1000 470" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <!-- Rapor sürümü: yatay, büyük yazılı, sade. Tam metin genişliğinde (≈17 cm) en küçük yazı ≈8 pt.
+       Rapor ve 1. slayt bu diyagramı kullanır. -->
+  <defs>
+    <marker id="ok" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#6b7280"/>
+    </marker>
+    <marker id="okTur" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#d97706"/>
+    </marker>
+    <marker id="okKah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#b45309"/>
+    </marker>
+  </defs>
+  <rect width="1000" height="470" fill="#ffffff"/>
+
+  <!-- Üst sıra: istek → LLM → MCP Client -->
+  <rect x="20" y="40" width="170" height="80" rx="10" fill="#f3f4f6" stroke="#9ca3af" stroke-width="1.5"/>
+  <text x="105" y="74" text-anchor="middle" font-size="19" font-weight="700" fill="#111827">User request</text>
+  <text x="105" y="98" text-anchor="middle" font-size="16" fill="#4b5563">+ text</text>
+  <line x1="190" y1="80" x2="223" y2="80" stroke="#6b7280" stroke-width="2" marker-end="url(#ok)"/>
+
+  <rect x="225" y="40" width="220" height="80" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="1.8"/>
+  <text x="335" y="66" text-anchor="middle" font-size="19" font-weight="700" fill="#1e3a8a">LLM agent</text>
+  <text x="335" y="88" text-anchor="middle" font-size="16" fill="#1e40af">planning &amp; decisions</text>
+  <text x="335" y="109" text-anchor="middle" font-size="16" fill="#1e40af">Gemini / Qwen3</text>
+  <line x1="445" y1="80" x2="478" y2="80" stroke="#6b7280" stroke-width="2" marker-end="url(#ok)"/>
+
+  <rect x="480" y="40" width="170" height="80" rx="10" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.8"/>
+  <text x="565" y="66" text-anchor="middle" font-size="19" font-weight="700" fill="#4c1d95">MCP Client</text>
+  <text x="565" y="88" text-anchor="middle" font-size="16" fill="#5b21b6">list_tools()</text>
+  <text x="565" y="109" text-anchor="middle" font-size="16" fill="#5b21b6">call_tool()</text>
+
+  <!-- MCP Client → Server -->
+  <line x1="650" y1="80" x2="698" y2="80" stroke="#6b7280" stroke-width="2" marker-end="url(#ok)"/>
+  <text x="674" y="66" text-anchor="middle" font-size="16" fill="#6b7280">MCP</text>
+
+  <!-- MCP Server (sağ sütun) -->
+  <rect x="700" y="20" width="280" height="430" rx="12" fill="#f0fdfa" stroke="#0d9488" stroke-dasharray="7 4" stroke-width="1.8"/>
+  <text x="840" y="48" text-anchor="middle" font-size="19" font-weight="700" fill="#0f766e">MCP Server · 7 tools</text>
+
+  <text x="716" y="78" font-size="16" font-weight="700" fill="#115e59">NLP tools</text>
+  <rect x="716" y="86" width="248" height="34" rx="7" fill="#ccfbf1" stroke="#14b8a6"/>
+  <text x="840" y="109" text-anchor="middle" font-size="16" fill="#134e4a">analyze_readability</text>
+  <rect x="716" y="126" width="248" height="34" rx="7" fill="#ccfbf1" stroke="#14b8a6"/>
+  <text x="840" y="149" text-anchor="middle" font-size="16" fill="#134e4a">detect_pii_entities</text>
+  <rect x="716" y="166" width="248" height="34" rx="7" fill="#ccfbf1" stroke="#14b8a6"/>
+  <text x="840" y="189" text-anchor="middle" font-size="16" fill="#134e4a">mask_entities</text>
+  <rect x="716" y="206" width="248" height="34" rx="7" fill="#ccfbf1" stroke="#14b8a6"/>
+  <text x="840" y="229" text-anchor="middle" font-size="16" fill="#134e4a">check_corpus_similarity</text>
+
+  <text x="716" y="270" font-size="16" font-weight="700" fill="#115e59">Document &amp; version tools</text>
+  <rect x="716" y="278" width="248" height="34" rx="7" fill="#ffffff" stroke="#14b8a6"/>
+  <text x="840" y="301" text-anchor="middle" font-size="16" fill="#134e4a">load_document</text>
+  <rect x="716" y="318" width="248" height="34" rx="7" fill="#ffffff" stroke="#14b8a6"/>
+  <text x="840" y="341" text-anchor="middle" font-size="16" fill="#134e4a">get_document</text>
+  <rect x="716" y="358" width="248" height="34" rx="7" fill="#ffffff" stroke="#14b8a6"/>
+  <text x="840" y="381" text-anchor="middle" font-size="16" fill="#134e4a">submit_revision</text>
+  <rect x="716" y="400" width="248" height="34" rx="7" fill="#fef3c7" stroke="#d97706"/>
+  <text x="840" y="423" text-anchor="middle" font-size="16" fill="#92400e">DocumentStore · versions</text>
+
+  <!-- Server → Observation -->
+  <line x1="700" y1="345" x2="652" y2="345" stroke="#6b7280" stroke-width="2" marker-end="url(#ok)"/>
+
+  <!-- Alt sıra: Observation → Task completed? → Completion check → Final response -->
+  <rect x="480" y="305" width="170" height="80" rx="10" fill="#f3f4f6" stroke="#9ca3af" stroke-width="1.5"/>
+  <text x="565" y="338" text-anchor="middle" font-size="19" font-weight="700" fill="#111827">Observation</text>
+  <text x="565" y="362" text-anchor="middle" font-size="16" fill="#4b5563">tool result + state</text>
+  <line x1="480" y1="345" x2="437" y2="345" stroke="#6b7280" stroke-width="2" marker-end="url(#ok)"/>
+
+  <polygon points="345,295 435,345 345,395 255,345" fill="#fff7ed" stroke="#d97706" stroke-width="1.8"/>
+  <text x="345" y="341" text-anchor="middle" font-size="17" font-weight="700" fill="#9a3412">Task</text>
+  <text x="345" y="361" text-anchor="middle" font-size="17" font-weight="700" fill="#9a3412">completed?</text>
+
+  <!-- Hayır: LLM'e dön -->
+  <line x1="345" y1="295" x2="345" y2="123" stroke="#d97706" stroke-width="2.2" marker-end="url(#okTur)"/>
+  <text x="358" y="196" font-size="16" font-weight="700" fill="#b45309">No → rewrite,</text>
+  <text x="358" y="216" font-size="16" font-weight="700" fill="#b45309">mask or measure again</text>
+
+  <!-- Evet: tamamlanma kontrolü -->
+  <line x1="255" y1="345" x2="218" y2="345" stroke="#16a34a" stroke-width="2" marker-end="url(#ok)"/>
+  <text x="236" y="334" text-anchor="middle" font-size="16" font-weight="700" fill="#15803d">Yes</text>
+
+  <polygon points="125,295 215,345 125,395 35,345" fill="#fff7ed" stroke="#b45309" stroke-width="1.8"/>
+  <text x="125" y="341" text-anchor="middle" font-size="17" font-weight="700" fill="#9a3412">Completion</text>
+  <text x="125" y="361" text-anchor="middle" font-size="17" font-weight="700" fill="#9a3412">check</text>
+
+  <!-- Tamamlanma kontrolü başarısız: LLM'e geri gönder (kesikli) -->
+  <polyline points="125,295 125,165 270,165 270,123" fill="none" stroke="#b45309" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#okKah)"/>
+  <text x="136" y="226" font-size="16" fill="#b45309">No → send back:</text>
+  <text x="136" y="246" font-size="16" fill="#b45309">unmeasured result</text>
+
+  <line x1="125" y1="395" x2="125" y2="413" stroke="#16a34a" stroke-width="2" marker-end="url(#ok)"/>
+  <text x="136" y="410" font-size="16" font-weight="700" fill="#15803d">Yes</text>
+  <rect x="35" y="415" width="180" height="44" rx="10" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.8"/>
+  <text x="125" y="443" text-anchor="middle" font-size="18" font-weight="700" fill="#166534">Final response</text>
+
+  <!-- Sınırlar -->
+  <rect x="480" y="405" width="170" height="54" rx="8" fill="#fef2f2" stroke="#fca5a5"/>
+  <text x="565" y="428" text-anchor="middle" font-size="16" font-weight="700" fill="#991b1b">Limits</text>
+  <text x="565" y="449" text-anchor="middle" font-size="16" fill="#991b1b">14 steps · 3 revisions</text>
+</svg>

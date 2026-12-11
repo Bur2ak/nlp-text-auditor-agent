@@ -71,6 +71,16 @@ cp .env.example .env                # LLM ayarları
 
 **Hızlı mod (Gemini, demo için):** https://aistudio.google.com/apikey adresinden ücretsiz bir anahtar alın. `.env` dosyasındaki Gemini satırlarını açın (`LLM_MODEL=gemini-3.5-flash`) ve anahtarı `LLM_API_KEY=` satırına yapıştırın. Anahtarı kimseyle paylaşmayın ve commit etmeyin. Ana demo yerel 4B modelle 6-9 dakika sürerken Gemini ile ~15 saniye sürer. Ücretsiz katmanın sınırı dakikada 5, model başına günde 20 istektir. Ajan dakikalık sınırda bekleyip yeniden dener, günlük kota dolduğunda ise hemen durur.
 
+**Windows notu (Akıllı Uygulama Denetimi / Smart App Control):** Windows 11'de bu özellik açıksa, yeni sürüm scikit-learn ve scipy paketlerindeki imzasız DLL'ler `ImportError: DLL load failed ... Uygulama Denetimi ilkesi bu dosyayı engelledi` hatasıyla engellenebilir. Özelliği kapatmadan çözmek için itibarı olan eski sürümleri kurun ve uv'nin bunları kilit dosyasındaki sürümlerle değiştirmemesi için komutları `--no-sync` ile çalıştırın:
+
+```powershell
+uv pip install scikit-learn==1.5.2 scipy==1.18.1 numpy==2.5.5 joblib==1.6.0 threadpoolctl==3.8.0
+uv run --no-sync pytest            # bundan sonra bütün komutlar: uv run --no-sync ...
+$env:PYTHONUTF8 = "1"              # Türkçe karakterler terminalde bozuk görünürse
+```
+
+Alternatifler: projeyi WSL (Ubuntu) içinde çalıştırmak ya da Smart App Control'ü kapatmak (güvenlik korumasını azaltır).
+
 ## Çalıştırma
 
 ```bash
@@ -90,6 +100,9 @@ LLM_MODEL=auditor-8b uv run python -m scripts.run_scenarios
 
 # Birim ve MCP entegrasyon testleri (LLM gerektirmez)
 uv run pytest
+
+# Raporu PDF'e çevir: docs/REPORT.md → docs/REPORT.pdf
+uv run python -m scripts.rapor_pdf
 
 # MCP sunucusunu tarayıcıda elle test etmek için (MCP Inspector)
 uv run mcp dev server/mcp_server.py

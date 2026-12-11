@@ -18,7 +18,7 @@ from typing import Protocol
 
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
-from openai import APIConnectionError, APIError, AsyncOpenAI, RateLimitError
+from openai import APIConnectionError, APIError, AsyncOpenAI, InternalServerError, RateLimitError
 
 from .config import ROOT, Settings, settings as default_settings
 from server.nlp.text_utils import detect_language
@@ -30,6 +30,7 @@ _THINK_RE = re.compile(r"<think>.*?</think>", re.DOTALL)
 _RETRY_RE = re.compile(r"retry in (\d+(?:\.\d+)?)s|retryDelay'?\"?:\s*'?\"?(\d+)s", re.IGNORECASE)
 RATE_LIMIT_RETRIES = 4
 MAX_RATE_LIMIT_WAIT = 120.0  # daha uzunsa dakikalık değil GÜNLÜK kota dolmuştur
+SERVER_ERROR_DELAYS = (5.0, 10.0, 20.0, 30.0)  # 5xx (ör. Gemini 503 "high demand") bekleme adımları
 
 
 class QuotaExhausted(Exception):
@@ -268,13 +269,26 @@ class TextAuditorAgent:
 
     async def _create(self, **kwargs):
         """LLM çağrısı; hız sınırı (HTTP 429, ör. Gemini ücretsiz katman 5 istek/dk) gelirse
-        sağlayıcının söylediği kadar bekleyip yeniden dener."""
-        for attempt in range(RATE_LIMIT_RETRIES + 1):
+        sağlayıcının söylediği kadar bekleyip yeniden dener. Sağlayıcı tarafındaki geçici
+        hatalarda (HTTP 5xx, ör. 503 "high demand") artan aralıklarla yeniden dener."""
+        server_errors = 0
+        attempt = 0
+        while True:
             try:
                 return await self.llm.chat.completions.create(**kwargs)
+            except InternalServerError as exc:
+                if server_errors == len(SERVER_ERROR_DELAYS):
+                    raise
+                delay = SERVER_ERROR_DELAYS[server_errors]
+                server_errors += 1
+                notify = getattr(self.reporter, "server_busy", None)
+                if notify:
+                    notify(exc.status_code, delay, server_errors, len(SERVER_ERROR_DELAYS))
+                await asyncio.sleep(delay)
             except RateLimitError as exc:
                 if attempt == RATE_LIMIT_RETRIES:
                     raise
+                attempt += 1
                 delay = _retry_delay(exc)
                 if delay > MAX_RATE_LIMIT_WAIT:
                     raise QuotaExhausted(
