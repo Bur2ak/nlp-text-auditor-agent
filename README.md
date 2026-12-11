@@ -69,6 +69,8 @@ cp .env.example .env                # LLM ayarları
 ./scripts/ollama_modelleri_kur.sh   # qwen3 4B/8B indirir, 16K bağlamlı auditor-4b / auditor-8b oluşturur
 ```
 
+**Hızlı mod (Gemini, demo için):** https://aistudio.google.com/apikey adresinden ücretsiz bir anahtar alın. `.env` dosyasındaki Gemini satırlarını açın (`LLM_MODEL=gemini-3.5-flash`) ve anahtarı `LLM_API_KEY=` satırına yapıştırın. Anahtarı kimseyle paylaşmayın ve commit etmeyin. Ana demo yerel 4B modelle 6-9 dakika sürerken Gemini ile ~15 saniye sürer. Ücretsiz katmanın sınırı dakikada 5, model başına günde 20 istektir. Ajan dakikalık sınırda bekleyip yeniden dener, günlük kota dolduğunda ise hemen durur.
+
 ## Çalıştırma
 
 ```bash

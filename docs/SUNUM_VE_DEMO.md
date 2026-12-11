@@ -31,7 +31,12 @@ Alt not: Sunucu tarafında güvenlik önlemleri var: 3 revizyon sınırı, aynı
 
 ## Demo (yaklaşık 2:45)
 
-Hazırlık (demodan **önce**): Terminal açık, yazı tipi büyük, `ollama run qwen3:8b ""` ile model belleğe yüklenmiş olsun (ilk yükleme ~10 saniye sürer). İnternet gerekmez.
+Hazırlık (demodan **önce**):
+- Terminal açık, yazı tipi büyük, internet bağlı.
+- `.env` dosyasında Gemini seçili olsun (`LLM_MODEL=gemini-3.5-flash`). Bir demo ~15 saniye sürer. Aynı iş yerel modelle 6-9 dakika sürüyor ve 5 dakikalık süreye sığmıyor.
+- **Kota uyarısı:** Gemini ücretsiz katmanında model başına **günde 20 istek** hakkı var. Demo 1 + Demo 2 toplam ~13 istek harcar, yani günde ancak **bir tam demo turu** yapılabilir. Sunum günü, sunumdan önce bu anahtarla deneme yapmayın. Provayı önceki günlerde yapın ya da herkes kendi anahtarıyla prova etsin.
+- Kota dolarsa ajan bekleyip donmaz, "kota doldu" mesajı verip hemen durur. Bu durumda B planına geçin.
+- Demodaki kişisel veriler **uydurmadır**. Gemini seçiliyken metin Google'a gider. Gerçek kişisel veri içeren metinler için yerel model (`LLM_MODEL=auditor-4b`) kullanılmalıdır. Hoca sorarsa bunu söyleyin.
 
 **Demo 1: PII var, metin zor** (~1:30)
 ```bash
@@ -53,14 +58,15 @@ Anlatılacak tek cümle: *"Aynı istek, ama bu sefer `pii_found: false` döndü,
 
 **Yedek (zaman kalırsa):** `uv run python -m agent.main "Type-Token Ratio nedir?"` → hiç araç çağrılmaz.
 
-**B planı:** Demo sırasında bir şey ters giderse, provada alınan ekran kaydını oynatın. Kaydı önceden mutlaka alın.
+**B planı:** Demo sırasında bir şey ters giderse (internet, kota), provada alınan ekran kaydını oynatın. Kaydı önceden mutlaka alın.
 
 ## Slayt 3: Sonuçlar ve sınırlamalar
 
-- Test tablosu: 8 senaryo × model, başarı oranları (`docs/MODEL_KARSILASTIRMA.md`)
-- 4B ve 8B karşılaştırması: büyük model metni çok daha iyi sadeleştiriyor ama daha yavaş.
+- Test tablosu: 8 senaryo × 2 tur, doğru araç kararı ve okunabilirlik hedefi oranları (`docs/MODEL_KARSILASTIRMA.md`)
+- Hız: Ana demo yerel 4B modelle 6-9 dakika, Gemini ile ~15 saniye sürüyor. Ajan kodu aynı, sadece `.env` değişiyor.
+- İlginç bulgu: Ollama'nın varsayılan 4096 token bağlamı sistem istemini sessizce kesiyordu. Model döngüye giriyor ve araç çağırdığını uyduruyordu. Bağlamı 16K'ya çıkarınca bu sorunlar düzeldi.
 - Sınırlamalar: Formül yüzeysel (anlamı ölçmez), karakter n-gram parafrazı yakalayamaz, küçük modeller yeniden yazmada zayıf.
-- Gizlilik: LLM yerelde çalışıyor, metin bilgisayardan çıkmıyor.
+- Gizlilik ve hız arasında bir ödünleşim var: Yerel modelde metin bilgisayardan çıkmaz ama yavaştır. Bulut modeli hızlıdır ama metin sağlayıcıya gider.
 
 ## Olası sorulara hazırlık (herkes bilmeli)
 
@@ -69,6 +75,7 @@ Anlatılacak tek cümle: *"Aynı istek, ama bu sefer `pii_found: false` döndü,
 | "Sabit bir sıra değil mi bu?" | Hayır. Sistem istemi sadece karar kuralları veriyor. Demo 1 ve 2'de aynı istek farklı araç zincirleri üretti. |
 | "Araçları doğrudan mı çağırıyorsunuz?" | Hayır. Sunucu ayrı bir süreç ve araçlar stdio üzerinden MCP ile çağrılıyor. Kanıt: `uv run mcp dev server/mcp_server.py` ile Inspector'da açılabiliyor. |
 | "LLM döngüye girerse ne olur?" | 3 revizyon sınırı sunucuda, 14 adım sınırı ajanda zorlanıyor. Aynı hatalı çağrı tekrar edilemiyor. |
+| "Neden Gemini? Gizlilik ne oldu?" | Ajan iki modu da destekliyor, aradaki fark tek satır ayar. Demo süresi yüzünden bulut modeli kullanıyoruz ve demo metnindeki kişisel veriler uydurma. Gerçek kullanımda yerel model seçilir. |
 | "LLM skor uydurursa?" | Skorları sadece araçlar üretiyor. Ölçülmemiş bir revizyonla bitirmek isterse tamamlanma kontrolü onu geri gönderiyor. |
 | "Ateşman neden?" | Flesch Türkçe için uygun değil. Ateşman onun Türkçe uyarlaması, hece sayısı ünlü sayısına eşit. |
 | "Neden karakter n-gram?" | Türkçe eklemeli bir dil. "üniversitesinde" ile "üniversite" kelime düzeyinde farklı token'lar ama karakter n-gram'ları ortak. |

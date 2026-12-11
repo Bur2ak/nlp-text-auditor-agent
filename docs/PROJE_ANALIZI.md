@@ -50,7 +50,10 @@
 - [ ] Herkes repoyu klonlayıp `uv run pytest` ve ana demoyu kendi bilgisayarında çalıştırsın
 - [x] Korpusu genişletmek: 14 metin (8 TR, 6 EN)
 - [x] Daha büyük bir modelle (qwen3:8b) senaryoları çalıştırıp 4B ile karşılaştırmak → `MODEL_KARSILASTIRMA.md`
-- [ ] Her senaryoyu 3 kez çalıştırıp başarı oranını rapora yazmak (LLM deterministik değil)
-- [ ] Demo için 1-2 metin seçip provasını yapmak (5 dakika sınırı var!)
-- [ ] Rapor: mimari diyagram (README'deki mermaid), araç tablosu, test tablosu, katkılar
+- [x] Senaryoları yerel 4B (16K) ile 2 tur çalıştırıp rapora yazmak: 16/16 doğru karar
+- [ ] Gemini ile senaryolar: ücretsiz kota günde 20 istek, günde 1-2 senaryo `--merge` ile eklenecek
+- [ ] Gemini demosunda kalan 1 `ORGANIZATION` varlığını incelemek (sızıntı mı, NER yanlış pozitifi mi?)
+- [ ] Demo provası, Gemini ile (sunum günü bu anahtarla deneme yapmayın, kota günde 1 tur)
+- [x] Rapor: araç tablosu, test tablosu, hata analizi
+- [ ] Rapor: mimari diyagramı görsel olarak eklemek, grup üyelerinin numaraları ve katkıları
 - [ ] Sunum: 1) Problem + mimari, 2) Araçlar + karar noktaları, 3) Sonuçlar + sınırlamalar
