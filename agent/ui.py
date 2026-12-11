@@ -68,6 +68,9 @@ class RichReporter:
         console.print(Panel(body, title=f"✅ {rec.name} · {rec.duration_s}s",
                             border_style="green", expand=False))
 
+    def rate_limited(self, delay: float) -> None:
+        console.print(f"[yellow]⏳ LLM hız sınırı (429) — {delay:.0f} sn bekleniyor…[/yellow]")
+
     def completion_check(self, note: str) -> None:
         console.print(f"[bold yellow]⚠ Görev tamamlandı mı? → Hayır.[/] [yellow]{note}[/]")
 

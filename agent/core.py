@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 import sys
@@ -17,7 +18,7 @@ from typing import Protocol
 
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
-from openai import APIConnectionError, APIError, AsyncOpenAI
+from openai import APIConnectionError, APIError, AsyncOpenAI, RateLimitError
 
 from .config import ROOT, Settings, settings as default_settings
 from server.nlp.text_utils import detect_language
@@ -26,6 +27,20 @@ from .prompts import ANSWER_LANGUAGE_NOTE, DOCUMENT_LOADED_NOTE, LANGUAGE_NAMES,
 from .state import AgentState, ToolCallRecord
 
 _THINK_RE = re.compile(r"<think>.*?</think>", re.DOTALL)
+_RETRY_RE = re.compile(r"retry in (\d+(?:\.\d+)?)s|retryDelay'?\"?:\s*'?\"?(\d+)s", re.IGNORECASE)
+RATE_LIMIT_RETRIES = 4
+MAX_RATE_LIMIT_WAIT = 120.0  # daha uzunsa dakikalık değil GÜNLÜK kota dolmuştur
+
+
+class QuotaExhausted(Exception):
+    """Beklemekle geçmeyecek kadar uzun hız sınırı (ör. günlük ücretsiz kota)."""
+
+
+def _retry_delay(exc: RateLimitError) -> float:
+    """Sağlayıcının önerdiği bekleme süresi (Gemini bunu hata gövdesinde verir)."""
+    m = _RETRY_RE.search(f"{exc} {getattr(exc, 'body', '')}")
+    delay = float(m.group(1) or m.group(2)) if m else 20.0
+    return delay + 1.0
 
 
 _LEVEL_WORDS = ("ilkokul", "ortaokul", "lise", "üniversite", "universite", "düzey", "seviye",
@@ -70,7 +85,8 @@ class TextAuditorAgent:
     def __init__(self, reporter: Reporter | None = None, cfg: Settings = default_settings):
         self.cfg = cfg
         self.reporter = reporter or SilentReporter()
-        self.llm = AsyncOpenAI(base_url=cfg.base_url, api_key=cfg.api_key, timeout=cfg.llm_timeout)
+        self.llm = AsyncOpenAI(base_url=cfg.base_url, api_key=cfg.api_key, timeout=cfg.llm_timeout,
+                                 max_retries=0)  # 429 beklemesini _create yönetir
         self._stack = AsyncExitStack()
         self.session: ClientSession | None = None
         self.tools: list = []
@@ -150,14 +166,16 @@ class TextAuditorAgent:
             state.step += 1
             self.reporter.step(state.step)
             try:
-                resp = await self.llm.chat.completions.create(
+                resp = await self._create(
                     model=self.cfg.model, messages=messages, tools=self.openai_tools,
                     temperature=self.cfg.temperature, extra_body=extra)
             except APIConnectionError:
                 return self._fail(state, f"LLM sunucusuna bağlanılamadı ({self.cfg.base_url}). "
                                          "Ollama çalışıyor mu? → `ollama serve`")
+            except QuotaExhausted as exc:
+                return self._fail(state, str(exc))
             except APIError as exc:
-                return self._fail(state, f"LLM hatası: {exc}")
+                return self._fail(state, f"LLM hatası: {exc} {getattr(exc, 'body', '') or ''}".strip())
 
             msg = resp.choices[0].message
             content = _THINK_RE.sub("", msg.content or "").strip()
@@ -178,12 +196,15 @@ class TextAuditorAgent:
                 self.reporter.final(state)
                 return state
 
-            messages.append({
-                "role": "assistant", "content": content,
-                "tool_calls": [{"id": tc.id, "type": "function",
-                                "function": {"name": tc.function.name,
-                                             "arguments": tc.function.arguments or "{}"}}
-                               for tc in msg.tool_calls]})
+            # Araç çağrılarını olduğu gibi geri gönder: Gemini 3 gibi sağlayıcılar ek alanlar
+            # (ör. extra_content.google.thought_signature) koyar ve bir sonraki istekte
+            # bunları geri ister; elle yeniden kurmak bu alanları düşürür → HTTP 400.
+            tool_calls = []
+            for tc in msg.tool_calls:
+                d = tc.model_dump(exclude_none=True)
+                d["function"]["arguments"] = tc.function.arguments or "{}"
+                tool_calls.append(d)
+            messages.append({"role": "assistant", "content": content, "tool_calls": tool_calls})
 
             for tc in msg.tool_calls:
                 name, raw = tc.function.name, tc.function.arguments or "{}"
@@ -215,11 +236,11 @@ class TextAuditorAgent:
                          "Step limit reached. Without calling tools, summarize what was achieved "
                          "and what is missing, in the user's language."})
         try:
-            resp = await self.llm.chat.completions.create(
+            resp = await self._create(
                 model=self.cfg.model, messages=messages, temperature=self.cfg.temperature,
                 extra_body=extra)
             state.final_answer = _THINK_RE.sub("", resp.choices[0].message.content or "").strip()
-        except APIError as exc:
+        except (APIError, QuotaExhausted) as exc:
             state.final_answer = f"Adım sınırına ulaşıldı; özet alınamadı ({exc})."
         self.reporter.final(state)
         return state
@@ -244,6 +265,25 @@ class TextAuditorAgent:
                     "NEVER called in this task. Either call them now if they are needed, or "
                     "remove the claim. Report only results that tools actually returned.")
         return None
+
+    async def _create(self, **kwargs):
+        """LLM çağrısı; hız sınırı (HTTP 429, ör. Gemini ücretsiz katman 5 istek/dk) gelirse
+        sağlayıcının söylediği kadar bekleyip yeniden dener."""
+        for attempt in range(RATE_LIMIT_RETRIES + 1):
+            try:
+                return await self.llm.chat.completions.create(**kwargs)
+            except RateLimitError as exc:
+                if attempt == RATE_LIMIT_RETRIES:
+                    raise
+                delay = _retry_delay(exc)
+                if delay > MAX_RATE_LIMIT_WAIT:
+                    raise QuotaExhausted(
+                        f"LLM sağlayıcısının kotası doldu (~{delay / 3600:.1f} saat sonra açılır). "
+                        "Başka bir model (LLM_MODEL) ya da yerel Ollama ile deneyin.") from exc
+                notify = getattr(self.reporter, "rate_limited", None)
+                if notify:
+                    notify(delay)
+                await asyncio.sleep(delay)
 
     def _fail(self, state: AgentState, message: str) -> AgentState:
         state.status, state.final_answer = "llm_error", message
