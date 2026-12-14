@@ -80,7 +80,7 @@ Python 3.12, MCP Python SDK (FastMCP), OpenAI Python client (OpenAI-compatible e
 
 Eight scenarios cover the test types required by the project description. Each was run twice with the local model (Qwen3 4B, 16K context). The evaluation script (`scripts/run_scenarios.py`) checks that the expected tools were called and that unnecessary tools were not; for example, `mask_entities` must not be called on a text without PII. The 18 pytest unit and MCP integration tests also pass.
 
-| Test | User request | Invoked tools (run 1) | Result (2 runs) |
+| Test | User request | Invoked tools (one run) | Result (2 runs) |
 |---|---|---|---|
 | 1 · Single tool | "What are the readability score and lexical diversity of this text?" | analyze | Successful (2/2) |
 | 2 · Multi-tool | "Hide the personal data in this text and check its similarity to the corpus." | detect → mask → detect → similarity | Successful (2/2) |
@@ -91,7 +91,7 @@ Eight scenarios cover the test types required by the project description. Each w
 | 7 · Failed call | "Find the personal data in document doc_42." | detect (✗ unknown doc_id) | Successful (2/2): error explained |
 | 8 · Invalid input | Empty file + "Measure the readability of this text." | load (✗ empty text) | Successful (2/2): input rejected |
 
-<p class="note">Requests 1–4 and 6–8 were given in Turkish; English translations are shown. analyze = analyze_readability_and_lexical, detect = detect_pii_entities, mask = mask_entities, similarity = check_corpus_similarity, get = get_document, submit = submit_revision, load = load_document. Average durations range from 4.8 s (test 7) to 112 s (test 3).</p>
+<p class="note">Requests 1–4 and 6–8 were given in Turkish; English translations are shown. analyze = analyze_readability_and_lexical, detect = detect_pii_entities, mask = mask_entities, similarity = check_corpus_similarity, get = get_document, submit = submit_revision, load = load_document. Average durations range from 0 s (test 8) to 112 s (test 3).</p>
 
 The agent made the correct tool decisions in all 16 runs, and the same request produced different chains for different texts: in Scenario 3 `pii_found` was false, so `mask_entities` was never called, while in Scenario 2 it was. In Scenario 4 the similarity threshold was exceeded, so the text was rewritten and measured again. In Scenario 5 every entity except institution names was masked and readability rose from 10.2 to 71.4.
 
