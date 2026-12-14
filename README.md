@@ -79,7 +79,7 @@ pip install transformers torch                           # isteğe bağlı: BERT
 python -m pytest                                         # sonra: python -m agent.main ...
 ```
 
-**Hızlı mod (Gemini, demo için):** https://aistudio.google.com/apikey adresinden ücretsiz bir anahtar alın. `.env` dosyasındaki Gemini satırlarını açın (`LLM_MODEL=gemini-3.5-flash`) ve anahtarı `LLM_API_KEY=` satırına yapıştırın. Anahtarı kimseyle paylaşmayın ve commit etmeyin. Ana demo yerel 4B modelle 6-9 dakika sürerken Gemini ile ~15 saniye sürer. Ücretsiz katmanın sınırı dakikada 5, model başına günde 20 istektir. Ajan dakikalık sınırda bekleyip yeniden dener, günlük kota dolduğunda ise hemen durur.
+**Hızlı mod (Gemini, demo için):** https://aistudio.google.com/apikey adresinden ücretsiz bir anahtar alın. `.env` dosyasındaki Gemini satırlarını açın (`LLM_MODEL=gemini-3.5-flash`) ve anahtarı `LLM_API_KEY=` satırına yapıştırın. Anahtarı kimseyle paylaşmayın ve commit etmeyin. Ana demo yerel 4B modelle ~9 dakika (~560 sn) sürerken Gemini ile ~15 saniye sürer. Ücretsiz katmanın sınırı dakikada 5, model başına günde 20 istektir. Ajan dakikalık sınırda bekleyip yeniden dener, günlük kota dolduğunda ise hemen durur.
 
 **Windows notu (Akıllı Uygulama Denetimi / Smart App Control):** Windows 11'de bu özellik açıksa, yeni sürüm scikit-learn ve scipy paketlerindeki imzasız DLL'ler `ImportError: DLL load failed ... Uygulama Denetimi ilkesi bu dosyayı engelledi` hatasıyla engellenebilir. Özelliği kapatmadan çözmek için itibarı olan eski sürümleri kurun ve uv'nin bunları kilit dosyasındaki sürümlerle değiştirmemesi için komutları `--no-sync` ile çalıştırın:
 

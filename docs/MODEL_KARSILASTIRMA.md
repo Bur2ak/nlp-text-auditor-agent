@@ -43,9 +43,9 @@ Ollama varsayılan olarak 4096 token bağlamla çalışır. Sistem istemi ve 7 a
 | Model | Süre | Adım | Okunabilirlik (lise ≥ 30) | PII |
 |---|---|---|---|---|
 | `auditor-4b` (yerel, 16K) | ~560 s | 14 (adım sınırı) | −23.5 → 39.9 ✓ | 7 → kayıt yok |
-| `gemini-3.5-flash` (bulut) | **~15 s** | 7 | −23.5 → 31.4 ✓ | 7 → 1 |
+| `gemini-3.5-flash` (bulut) | **~15 s** | 7 | −23.5 → 31.4–38.8 ✓ | 7 → 0–1 |
 
-Gemini için tamamlanmış tek bir çalıştırma var. İkinci bir çalıştırma −23.5 → 43.5 ölçümünden sonra ücretsiz katmanın dakikalık sınırına takıldı. Yeniden yazımdan sonra Gemini çalıştırmasında NER'in bulduğu 1 `ORGANIZATION` kaldı ve ajan bunu maskelemeden bitirdi. Bunun gerçek bir sızıntı mı, yoksa sadeleştirilmiş metindeki bir NER yanlış pozitifi mi olduğu henüz incelenmedi.
+Gemini satırı 11 Aralık'taki birkaç çalıştırmanın aralığıdır (ham çıktılar repoda saklanmadı). Bir çalıştırmada yeniden yazımdan sonra NER'in bulduğu 1 `ORGANIZATION` kaldı ve ajan bunu maskelemeden bitirdi. Bunun gerçek bir sızıntı mı, yoksa sadeleştirilmiş metindeki bir NER yanlış pozitifi mi olduğu incelenmedi. Bir çalıştırma da Gemini'nin geçici HTTP 503 hatasıyla son adımda durdu; bu yüzden 5xx hatalarında yeniden deneme eklendi.
 
 **Gemini ücretsiz katmanının sınırları:** Dakikada 5 istek, model başına günde 20 istek. Bir ana demo ~8 istek harcar. 8 senaryo × 2 tur ise ~130 istek gerektirir. Bu yüzden Gemini'yle tam senaryo testi henüz yapılmadı. Kota elverdikçe şu komutla eklenecek:
 
